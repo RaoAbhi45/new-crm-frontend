@@ -1,8 +1,13 @@
 import { MdDashboard, MdInbox, MdPerson, MdGroup, MdInventory2 } from 'react-icons/md';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../../../hooks/UseAuth';
 
 const Sidebar = ({ isOpen, toggleSidebar, activeMenu, setActiveMenu }) => {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const displayName = user?.name || user?.email?.split('@')[0] || 'User';
+  const initials = displayName.split(/\s+/).map(w => w[0]).join('').toUpperCase().slice(0, 2);
+  const designation = user?.designation || 'Sales Executive';
 
   const menuItems = [
     { id: 'dashboard',        label: 'Dashboard',        icon: MdDashboard },
@@ -101,11 +106,11 @@ const Sidebar = ({ isOpen, toggleSidebar, activeMenu, setActiveMenu }) => {
           className="flex items-center gap-2.5 px-3.5 py-3 border-t border-white/10 cursor-pointer hover:bg-white/5 transition-colors"
         >
           <div className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-white text-xs font-semibold border border-[#E8C4A0]/40 bg-[#E8C4A0]/15">
-            RS
+            {initials}
           </div>
           <div>
-            <p className="text-white/85 text-[12.5px] font-semibold leading-none">Rahul Sharma</p>
-            <p className="text-white/35 text-[10.5px] mt-1">Sales Executive</p>
+            <p className="text-white/85 text-[12.5px] font-semibold leading-none">{displayName}</p>
+            <p className="text-white/35 text-[10.5px] mt-1">{designation}</p>
           </div>
         </div>
       </div>

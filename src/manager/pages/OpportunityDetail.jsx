@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { useLocation, useParams } from "react-router-dom";
+import { useAuth } from "../../hooks/UseAuth";
 import { getOpportunityDetail, opportunityTypeToLabel, updateOpportunity } from "../../bde/services/opportunityApi";
 import { updateLeadDetails } from "../../bde/services/leadApi";
 
@@ -13,8 +14,8 @@ const STAGE_TO_KEY = {
   "Dropped": "DROPPED",
 };
 
-const OWNERS = ["Alex Mercer", "Meera Joshi", "Priya Singh", "Amit Verma"];
-const OWNER_INITS = { "Alex Mercer": "AM", "Meera Joshi": "MJ", "Priya Singh": "PS", "Amit Verma": "AV" };
+const initials = (name = "") => name.trim().split(/\s+/).map(w => w[0]).join("").toUpperCase().slice(0, 2) || "??";
+const OWNERS = []; // fetched from backend via userApi where needed
 
 const unwrapApiData = (res) => res?.data || res?.item || res?.opportunity || res;
 
@@ -347,7 +348,7 @@ function ReassignModal({ currentOwner, onClose, onReassign }) {
             <button key={o} onClick={() => setSelected(o)}
               className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 text-left transition-colors
                 ${selected === o ? "border-amber-900 bg-amber-50" : "border-gray-200 hover:border-gray-300"}`}>
-              <Avatar init={OWNER_INITS[o]} size={32} />
+              <Avatar init={initials(o)} size={32} />
               <span className="text-sm font-semibold text-gray-900">{o}</span>
               {o === currentOwner && <span className="ml-auto text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full font-semibold">Current</span>}
               {selected === o && o !== currentOwner && <div className="ml-auto w-5 h-5 rounded-full bg-amber-900 flex items-center justify-center"><span className="text-xs text-white">✓</span></div>}
@@ -372,6 +373,8 @@ function ReassignModal({ currentOwner, onClose, onReassign }) {
 
 /* ─── UPLOAD MODAL ───────────────────────────────────────────── */
 function UploadModal({ onClose, onUpload }) {
+  const { user: uploadUser } = useAuth();
+  const uploaderName = uploadUser?.name || "Manager";
   const [pending, setPending] = useState([]);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -381,7 +384,7 @@ function UploadModal({ onClose, onUpload }) {
     id: `u-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     name: f.name, size: f.size, type: f.type,
     uploadedAt: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
-    uploadedBy: "Meera Joshi",
+    uploadedBy: uploaderName,
   }))]);
 
   const handleUpload = async () => {
@@ -445,6 +448,9 @@ function UploadModal({ onClose, onUpload }) {
 export default function LeadDetail({ lead = null, onBack }) {
   const { id } = useParams();
   const location = useLocation();
+  const { user: currentUser } = useAuth();
+  const actorName = currentUser?.name || "Manager";
+  const actorInit = initials(actorName);
   const seedOpportunity = location.state?.opportunity || lead || null;
   const [opportunity, setOpportunity] = useState(seedOpportunity);
   const [form, setForm] = useState(() => mapOpportunityToForm(seedOpportunity || {}));
@@ -527,7 +533,7 @@ export default function LeadDetail({ lead = null, onBack }) {
         try {
           await updateLeadDetails(leadId, { leadStatus: stageKey });
           setActivities(p => [{
-            id: Date.now(), type: "stage", user: "Meera Joshi", init: "MJ", time: "Just now",
+            id: Date.now(), type: "stage", user: actorName, init: actorInit, time: "Just now",
             text: `Stage updated: ${prev} → ${stage}.${reason ? " Reason: " + reason : ""}${note ? " " + note : ""}`
           }, ...p]);
           showToast(`Stage updated to ${stage}`, "success");
@@ -540,7 +546,7 @@ export default function LeadDetail({ lead = null, onBack }) {
         try {
           await updateOpportunity(id, { stage: stageKey });
           setActivities(p => [{
-            id: Date.now(), type: "stage", user: "Meera Joshi", init: "MJ", time: "Just now",
+            id: Date.now(), type: "stage", user: actorName, init: actorInit, time: "Just now",
             text: `Stage updated: ${prev} → ${stage}.${reason ? " Reason: " + reason : ""}${note ? " " + note : ""}`
           }, ...p]);
           showToast(`Stage updated to ${stage}`, "success");
@@ -556,9 +562,9 @@ export default function LeadDetail({ lead = null, onBack }) {
   };
 
   const handleReassign = ({ newOwner, note }) => {
-    setForm(p => ({ ...p, owner: newOwner, ownerInit: OWNER_INITS[newOwner] || "MJ" }));
+    setForm(p => ({ ...p, owner: newOwner, ownerInit: initials(newOwner) }));
     setActivities(p => [{
-      id: Date.now(), type: "edit", user: "Meera Joshi", init: "MJ", time: "Just now",
+      id: Date.now(), type: "edit", user: actorName, init: actorInit, time: "Just now",
       text: `Lead reassigned to ${newOwner}.${note ? " " + note : ""}`
     }, ...p]);
     showToast(`Reassigned to ${newOwner}`, "success");
@@ -566,7 +572,7 @@ export default function LeadDetail({ lead = null, onBack }) {
 
   const addNote = () => {
     if (!noteText.trim()) return;
-    setActivities(p => [{ id: Date.now(), type: "note", user: "Meera Joshi", init: "MJ", time: "Just now", text: noteText }, ...p]);
+    setActivities(p => [{ id: Date.now(), type: "note", user: actorName, init: actorInit, time: "Just now", text: noteText }, ...p]);
     setNoteText("");
     showToast("Note added!", "success");
   };

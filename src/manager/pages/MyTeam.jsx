@@ -1,35 +1,25 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useAuth } from "../../hooks/UseAuth";
+import { getTeamMembers, normalizeUser } from '../../services/userApi';
 
-/* ── DATA ── */
-const initialTeam = [
-  {
-    id: 1,
-    name: "Rahul Sharma",
-    email: "bde@craftedge.com",
-    designation: "Sales Executive",
-    desigType: "standard",
-    photo: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=80",
-    totalLeads: 18, inquiries: 5, won: 2, lost: 1, dropped: 0, totalTCV: 1175000,
-  },
-  {
-    id: 3,
-    name: "Priya Singh",
-    email: "bde1@craftedge.com",
-    designation: "Senior Sales Executive",
-    desigType: "senior",
-    photo: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=80",
-    totalLeads: 15, inquiries: 2, won: 3, lost: 1, dropped: 1, totalTCV: 1700000,
-  },
-  {
-    id: 4,
-    name: "Amit Verma",
-    email: "bde2@craftedge.com",
-    designation: "Sales Executive",
-    desigType: "standard",
-    photo: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80",
-    totalLeads: 12, inquiries: 2, won: 2, lost: 2, dropped: 0, totalTCV: 880000,
-  },
-];
+/* normalise backend user into the shape this page expects */
+const toMember = (u) => {
+  const n = normalizeUser(u);
+  return {
+    id:          n.id,
+    name:        n.name,
+    email:       n.email,
+    designation: n.designation || "Sales Executive",
+    desigType:   (n.designation || "").toLowerCase().includes("senior") ? "senior" : "standard",
+    photo:       u.photoUrl || u.avatar || u.profilePic || null,
+    totalLeads:  u.totalLeads  || 0,
+    inquiries:   u.inquiries   || 0,
+    won:         u.won         || 0,
+    lost:        u.lost        || 0,
+    dropped:     u.dropped     || 0,
+    totalTCV:    u.totalTCV    || u.totalContractValue || 0,
+  };
+};
 
 /* ── HELPERS ── */
 const formatINR = (n) =>
@@ -83,8 +73,11 @@ function Modal({ user, onClose }) {
           >
             ✕
           </button>
-          <div className="w-20 h-20 rounded-2xl border-2 border-white/30 mx-auto mb-3 overflow-hidden shadow-lg">
-            <img src={user.photo} alt={user.name} className="w-full h-full object-cover" />
+          <div className="w-20 h-20 rounded-2xl border-2 border-white/30 mx-auto mb-3 overflow-hidden shadow-lg flex items-center justify-center bg-white/20">
+            {user.photo
+              ? <img src={user.photo} alt={user.name} className="w-full h-full object-cover" />
+              : <span className="text-2xl font-bold text-white">{user.name.split(/\s+/).map(w=>w[0]).join('').slice(0,2)}</span>
+            }
           </div>
           <h2 className="text-white text-lg font-bold">{user.name}</h2>
           <p className="text-white/60 text-sm mb-3">{user.email}</p>
@@ -180,8 +173,17 @@ const Icons = {
 
 /* ── MAIN DASHBOARD ── */
 export default function MyTeamDashboard() {
-  const [team]          = useState(initialTeam);
+  const { user: currentUser } = useAuth();
+  const [team, setTeam]  = useState([]);
+  const [teamLoading, setTeamLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState(null);
+
+  useEffect(() => {
+    getTeamMembers(currentUser?.name || null)
+      .then(list => setTeam(list.map(toMember)))
+      .catch(() => setTeam([]))
+      .finally(() => setTeamLoading(false));
+  }, [currentUser?.name]);
   const [sortField, setSortField]       = useState(null);
   const [sortDir, setSortDir]           = useState("asc");
 
@@ -222,7 +224,7 @@ export default function MyTeamDashboard() {
             <div className="w-1 h-10 rounded-full mt-0.5 flex-shrink-0" style={{ background: "#755949" }} />
             <div>
               <h1 className="text-2xl font-extrabold text-stone-900 tracking-tight leading-tight">My Team</h1>
-              <p className="text-sm text-stone-400 mt-0.5">{team.length} team members</p>
+              <p className="text-sm text-stone-400 mt-0.5">{teamLoading ? "Loading…" : `${team.length} team members`}</p>
             </div>
           </div>
           <div className="flex gap-2.5">
@@ -319,11 +321,10 @@ export default function MyTeamDashboard() {
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
                         <div className="relative flex-shrink-0">
-                          <img
-                            src={m.photo}
-                            alt={m.name}
-                            className="w-10 h-10 rounded-xl object-cover border-2 border-stone-100"
-                          />
+                          {m.photo
+                            ? <img src={m.photo} alt={m.name} className="w-10 h-10 rounded-xl object-cover border-2 border-stone-100" />
+                            : <div className="w-10 h-10 rounded-xl border-2 border-stone-100 bg-[#755949]/10 flex items-center justify-center text-[#755949] text-xs font-bold">{m.name.split(/\s+/).map(w=>w[0]).join('').slice(0,2)}</div>
+                          }
                           <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-white" />
                         </div>
                         <div>

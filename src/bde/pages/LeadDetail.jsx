@@ -16,7 +16,7 @@ import {
 import { uploadFile, listEntityFiles, deleteFile, getFileUrl } from '../services/fileApi';
 import { AuthContext } from '../../context/AuthContext';
 import { addNote as apiAddNote, logCall as apiLogCall, logWhatsApp as apiLogWhatsApp, logEmail as apiLogEmail } from '../services/communicationApi';
-import { searchOrganizations } from '../services/organizationApi';
+import { searchOrganizations, getOrganizationById } from '../services/organizationApi';
 
 // ─── CONSTANTS ────────────────────────────────────────────────────────────────
 
@@ -59,22 +59,20 @@ const S = {
 
 function cn(...c) { return c.filter(Boolean).join(" "); }
 
-// ─── INITIAL DATA ─────────────────────────────────────────────────────────────
-
 const initLead = {
-  reqNo: "LD-2024-004", salesOwner: "Meera Joshi",
-  firstName: "Vikram", lastName: "Shah",
-  email: "vikram@techcorp.com", phone: "+91 65432 10987",
-  stage: "Lead Qualified", area: "Training", category: "Services", subCategory: "",
-  organizationName: "TechCorp India", organizationType: "Private Limited",
-  organizationAddress: "1200 Business Park, Sector 5, Gurugram, HR 122001",
-  url: "www.techcorp.in", businessArea: "IT Services & Consulting",
-  pocName: "Vikram Shah", pocDesignation: "VP Engineering",
-  pocEmail: "vikram@techcorp.com", pocPhone: "+91 65432 10987",
-  cin: "U72200HR2015PTC058890", pan: "AABCT5678F", gst: "06AABCT5678F1ZQ",
-  organizationRating: "8",
-  authorizedName: "Rajiv Mehta", authorizedDesignation: "CEO",
-  authorizedPhone: "+91 98765 11111", authorizedEmail: "rajiv.mehta@techcorp.in",
+  reqNo: "", salesOwner: "",
+  firstName: "", lastName: "",
+  email: "", phone: "",
+  stage: "", area: "", category: "", subCategory: "",
+  organizationName: "", organizationType: "",
+  organizationAddress: "",
+  url: "", businessArea: "",
+  pocName: "", pocDesignation: "",
+  pocEmail: "", pocPhone: "",
+  cin: "", pan: "", gst: "",
+  organizationRating: "",
+  authorizedName: "", authorizedDesignation: "",
+  authorizedPhone: "", authorizedEmail: "",
   competition: "",
 };
 
@@ -308,13 +306,13 @@ function NoteModal({ onClose, onSubmit }) {
   );
 }
 
-function CallModal({ onClose, onSubmit }) {
+function CallModal({ onClose, onSubmit, contactName = "", contactPhone = "" }) {
   const today = new Date().toISOString().split("T")[0];
   const [date, setDate]       = useState(today);
   const [time, setTime]       = useState(new Date().toTimeString().slice(0, 5));
   const [dur, setDur]         = useState("");
   const [outcome, setOutcome] = useState("");
-  const [contact, setContact] = useState("Vikram Shah");
+  const [contact, setContact] = useState(contactName);
   const [summary, setSummary] = useState("");
   const [next, setNext]       = useState("");
   const sub = () => {
@@ -358,10 +356,10 @@ function CallModal({ onClose, onSubmit }) {
   );
 }
 
-function WAModal({ onClose, onSubmit }) {
+function WAModal({ onClose, onSubmit, contactPhone = "" }) {
   const [dir, setDir]   = useState("Sent");
   const [dt, setDt]     = useState(new Date().toISOString().slice(0, 16));
-  const [phone, setPhone] = useState("+91 65432 10987");
+  const [phone, setPhone] = useState(contactPhone);
   const [msg, setMsg]   = useState("");
   const [att, setAtt]   = useState("No");
   const sub = () => {
@@ -394,12 +392,12 @@ function WAModal({ onClose, onSubmit }) {
   );
 }
 
-function EmailModal({ onClose, onSubmit }) {
+function EmailModal({ onClose, onSubmit, fromEmail = "", toEmail = "" }) {
   const today = new Date().toISOString().split("T")[0];
   const [dir, setDir]       = useState("Sent");
   const [date, setDate]     = useState(today);
-  const [from, setFrom]     = useState("meera@company.com");
-  const [to, setTo]         = useState("vikram@techcorp.com");
+  const [from, setFrom]     = useState(fromEmail);
+  const [to, setTo]         = useState(toEmail);
   const [subj, setSubj]     = useState("");
   const [body, setBody]     = useState("");
   const [status, setStatus] = useState("Sent — Awaiting Reply");
@@ -650,26 +648,53 @@ export default function LeadDetail() {
       try {
         const res = await getLeadDetails(leadId, user?.id ?? 1);
         const d = (res && res.status === 'SUCCESS' && res.data) ? res.data : (res && res.id ? res : null);
-        if (d) {
-          const nameParts = (d.customerName || '').trim().split(/\s+/);
-          setLead(prev => ({
-            ...prev,
-            reqNo:            d.leadNo || String(d.id),
-            salesOwner:       d.assignedBdeName || d.assignedToName || d.bdeName || d.managerName || prev.salesOwner,
-            firstName:        d.firstName || nameParts[0] || prev.firstName,
-            lastName:         d.lastName  || nameParts.slice(1).join(' ') || prev.lastName,
-            email:            d.email     || prev.email,
-            phone:            d.phone     || prev.phone,
-            stage:            API_STATUS_TO_STAGE[d.leadStatus] || prev.stage,
-            area:             d.areaOfInterest  || prev.area,
-            subCategory:      d.subCategory     || prev.subCategory,
-            organizationName: d.organizationName || prev.organizationName,
-          }));
-          if (['LEAD_QUALIFIED','AT_RISK','COMMIT','WON','LOST'].includes(d.leadStatus)) {
-            setApprovalStatus('approved');
-          } else if (d.leadStatus === 'PENDING_APPROVAL') {
-            setApprovalStatus('pending');
-          }
+        if (!d) return;
+
+        const nameParts = (d.customerName || '').trim().split(/\s+/);
+        const baseUpdate = {
+          reqNo:            d.leadNo || String(d.id),
+          salesOwner:       d.assignedBdeName || d.assignedToName || d.bdeName || d.managerName || '',
+          firstName:        d.firstName || nameParts[0] || '',
+          lastName:         d.lastName  || nameParts.slice(1).join(' ') || '',
+          email:            d.email     || '',
+          phone:            d.phone     || '',
+          stage:            API_STATUS_TO_STAGE[d.leadStatus] || '',
+          area:             d.areaOfInterest  || '',
+          subCategory:      d.subCategory     || '',
+          organizationName: d.organizationName || '',
+        };
+
+        // Load organization details if organizationId is present
+        if (d.organizationId) {
+          try {
+            const org = await getOrganizationById(d.organizationId);
+            if (org) {
+              baseUpdate.organizationType    = org.organizationType    || org.type          || '';
+              baseUpdate.organizationAddress = org.address             || org.organizationAddress || '';
+              baseUpdate.url                 = org.website             || org.url           || '';
+              baseUpdate.businessArea        = org.areaOfBusiness      || org.businessArea  || '';
+              baseUpdate.pocName             = org.pocName             || org.poc?.name     || '';
+              baseUpdate.pocDesignation      = org.pocDesignation      || org.poc?.designation || '';
+              baseUpdate.pocEmail            = org.pocEmail            || org.poc?.email    || '';
+              baseUpdate.pocPhone            = org.pocPhoneNo          || org.pocPhone      || org.poc?.phone || '';
+              baseUpdate.cin                 = org.cin                 || '';
+              baseUpdate.pan                 = org.panTan              || org.pan           || '';
+              baseUpdate.gst                 = org.gst                 || '';
+              baseUpdate.organizationRating  = org.organizationRating  || org.rating        || '';
+              baseUpdate.authorizedName      = org.authorizedSignatoryName || org.authorizedName || '';
+              baseUpdate.authorizedDesignation = org.authorizedSignatoryDesignation || org.authorizedDesignation || '';
+              baseUpdate.authorizedPhone     = org.authorizedSignatoryPhone || org.authorizedPhone || '';
+              baseUpdate.authorizedEmail     = org.authorizedSignatoryEmail || org.authorizedEmail || '';
+            }
+          } catch { /* org load failed silently — lead fields still shown */ }
+        }
+
+        setLead(prev => ({ ...prev, ...baseUpdate }));
+
+        if (['LEAD_QUALIFIED','AT_RISK','COMMIT','WON','LOST'].includes(d.leadStatus)) {
+          setApprovalStatus('approved');
+        } else if (d.leadStatus === 'PENDING_APPROVAL') {
+          setApprovalStatus('pending');
         }
       } catch (err) {
         console.error('Failed to load lead:', err);
@@ -778,13 +803,18 @@ export default function LeadDetail() {
   const save = async () => {
     try {
       await updateLeadDetails(leadId, {
-        leadStatus:     STAGE_TO_API_STATUS[lead.stage],
-        firstName:      lead.firstName,
-        lastName:       lead.lastName,
-        email:          lead.email,
-        phone:          lead.phone,
-        areaOfInterest: lead.area,
-        subCategory:    lead.subCategory,
+        leadStatus:       STAGE_TO_API_STATUS[lead.stage],
+        firstName:        lead.firstName,
+        lastName:         lead.lastName,
+        email:            lead.email,
+        phone:            lead.phone,
+        areaOfInterest:   lead.area,
+        subCategory:      lead.subCategory,
+        organizationName: lead.organizationName,
+        pocName:          lead.pocName,
+        pocDesignation:   lead.pocDesignation,
+        pocEmail:         lead.pocEmail,
+        pocPhone:         lead.pocPhone,
       });
       setDirty(false);
       addAct("Saved", "Lead details saved successfully.", "success");
@@ -1045,9 +1075,9 @@ export default function LeadDetail() {
             {/* ── Body ── */}
             <div className="grid gap-6 p-4 md:p-6 xl:grid-cols-[minmax(0,1fr)_320px]">
               <main className="min-w-0">
-                {tab === TABS[0] && <LeadTab />}
-                {tab === TABS[1] && <TimelineTab />}
-                {tab === TABS[2] && <AttachmentsTab />}
+                {tab === TABS[0] && LeadTab()}
+                {tab === TABS[1] && TimelineTab()}
+                {tab === TABS[2] && AttachmentsTab()}
               </main>
 
               {/* ── Sidebar ── */}
@@ -1277,18 +1307,26 @@ export default function LeadDetail() {
         addAct(type, message, tone); showToast("Note added");
         if (leadId && content) apiAddNote(leadId, content).catch(() => {});
       }} />}
-      {modal === "call"  && <CallModal  onClose={() => setModal(null)} onSubmit={({ type, message, tone, summary, durationSeconds, outcome, nextAction }) => {
-        addAct(type, message, tone); showToast("Call logged");
-        if (leadId && summary) apiLogCall(leadId, { summary, durationSeconds, outcome, nextAction }).catch(() => {});
-      }} />}
-      {modal === "wa"    && <WAModal    onClose={() => setModal(null)} onSubmit={({ type, message, tone, summary, nextAction }) => {
-        addAct(type, message, tone); showToast("WhatsApp logged");
-        if (leadId && summary) apiLogWhatsApp(leadId, { summary, nextAction }).catch(() => {});
-      }} />}
-      {modal === "email" && <EmailModal onClose={() => setModal(null)} onSubmit={({ type, message, tone, subject, summary, nextAction }) => {
-        addAct(type, message, tone); showToast("Email logged");
-        if (leadId && subject && summary) apiLogEmail(leadId, { subject, summary, nextAction }).catch(() => {});
-      }} />}
+      {modal === "call"  && <CallModal  onClose={() => setModal(null)}
+        contactName={`${lead.firstName} ${lead.lastName}`.trim()}
+        contactPhone={lead.pocPhone || lead.phone}
+        onSubmit={({ type, message, tone, summary, durationSeconds, outcome, nextAction }) => {
+          addAct(type, message, tone); showToast("Call logged");
+          if (leadId && summary) apiLogCall(leadId, { summary, durationSeconds, outcome, nextAction }).catch(() => {});
+        }} />}
+      {modal === "wa"    && <WAModal    onClose={() => setModal(null)}
+        contactPhone={lead.pocPhone || lead.phone}
+        onSubmit={({ type, message, tone, summary, nextAction }) => {
+          addAct(type, message, tone); showToast("WhatsApp logged");
+          if (leadId && summary) apiLogWhatsApp(leadId, { summary, nextAction }).catch(() => {});
+        }} />}
+      {modal === "email" && <EmailModal onClose={() => setModal(null)}
+        fromEmail={user?.email || ""}
+        toEmail={lead.pocEmail || lead.email}
+        onSubmit={({ type, message, tone, subject, summary, nextAction }) => {
+          addAct(type, message, tone); showToast("Email logged");
+          if (leadId && subject && summary) apiLogEmail(leadId, { subject, summary, nextAction }).catch(() => {});
+        }} />}
       {modal === "attach" && <AttachModal onClose={() => setModal(null)} onSubmit={async ({ fileObj, docType, note }) => {
         const result = await uploadFile(fileObj, "lead", leadId, user?.email, user?.role);
         setAtts((p) => [{

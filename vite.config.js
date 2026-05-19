@@ -49,10 +49,20 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/organizations/, '/api/v1/organizations'),
       },
-      '/api/inquiries': {
+      '/api/auth': {
+        target: 'http://localhost:8092',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/auth/, '/user-mgmt/api/auth'),
+      },
+      '/api/users': {
+        target: 'http://localhost:8092',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/users/, '/user-mgmt/api/users'),
+      },
+      '/api/inq': {
         target: 'http://localhost:8081',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api\/inquiries/, '/api/v1'),
+        rewrite: (path) => path.replace(/^\/api\/inq/, '/api/v1'),
       },
       '/api/notifications': {
         target: 'http://localhost:8088',

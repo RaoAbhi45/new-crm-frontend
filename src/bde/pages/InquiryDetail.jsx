@@ -1,23 +1,18 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   getInquiryById,
   getInquiryActivities,
   updateInquiry,
-  closeInquiry
+  closeInquiry,
+  convertInquiry,
+  analyzeInquiry,
 } from '../services/inquiryApi';
-import { createLeadFromInquiry } from '../services/leadApi';
+import { createOrganization, createLeadFromInquiry } from '../services/leadApi';
 import { Copy } from "lucide-react";
 import Sidebar from '../components/ui/layout/Sidebar';
 import TopBar from '../components/ui/layout/TopBar';
 import { normalizeStatus, splitCustomerName } from '../services/apiNormalize';
-
-const EXECUTIVES = [
-  { name: "Rahul Sharma",  initials: "RS", avatarBg: "bg-orange-100", avatarColor: "text-orange-700", role: "Senior Sales Executive", email: "rahul.s@company.com",  phone: "+91 98100 11001" },
-  { name: "Anita Verma",   initials: "AV", avatarBg: "bg-pink-100",   avatarColor: "text-pink-700",   role: "Sales Executive",        email: "anita.v@company.com",  phone: "+91 98100 22002" },
-  { name: "Rohit Mehta",   initials: "RM", avatarBg: "bg-sky-100",    avatarColor: "text-sky-700",    role: "Sales Executive",        email: "rohit.m@company.com",  phone: "+91 98100 33003" },
-  { name: "Neha Kapoor",   initials: "NK", avatarBg: "bg-purple-100", avatarColor: "text-purple-700", role: "Junior Sales Executive", email: "neha.k@company.com",   phone: "+91 98100 44004" },
-];
 
 const categoryMap = {
   Training:            ["Walk-In / Direct", "College", "University", "Institution", "Organization"],
@@ -33,11 +28,7 @@ const categoryToVerticalMap = {
   Consulting: "CEC",
 };
 
-const resolveOwner = (ob) => {
-  if (!ob) return null;
-  const match = EXECUTIVES.find((e) => e.name === ob.name);
-  return match || ob;
-};
+const resolveOwner = (ob) => ob || null;
 
 /* ─────────────────────────────────────────────
    MAIN INQUIRY DETAIL
@@ -48,14 +39,19 @@ export default function InquiryDetail() {
   const navigate = useNavigate();
 
 
-  // State for API data
   const [inquiry, setInquiry] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activity, setActivity] = useState([]);
+  const [toast, setToast] = useState('');
+  const [analyzing, setAnalyzing] = useState(false);
+  const toastTimer = useRef(null);
 
-  /* resolve ownedBy → full exec object if possible */
-  /* ── State ── */
+  const showToast = (msg) => {
+    setToast(msg);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), 3000);
+  };
 
   const [status, setStatus]           = useState('');
   const [owner, setOwner]             = useState(null);
@@ -67,6 +63,10 @@ export default function InquiryDetail() {
   const [copied, setCopied]           = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeMenu, setActiveMenu] = useState('inquiry');
+  const [showConvertModal, setShowConvertModal] = useState(false);
+  const [orgName, setOrgName]         = useState('');
+  const [orgIndustry, setOrgIndustry] = useState('');
+  const [converting, setConverting]   = useState(false);
   const [searchValue, setSearchValue] = useState('');
   const [businessVertical, setBusinessVertical] = useState("");
   const [savedMessage, setSavedMessage] = useState("");
@@ -114,15 +114,14 @@ export default function InquiryDetail() {
   const isClosed = status === "Closed";
   const isConverted = status === "Converted to Lead";
 
-  /* ── Derived ── */
   const data = {
     id: inquiryId,
     prospect: {
-      firstName: inquiry?.firstName || "Sarah",
-      lastName:  inquiry?.lastName || "Jenkins",
-      email:     inquiry?.email || "demo@email.com",
-      phone:     inquiry?.phone || "+91 9999999999",
-      message:   inquiry?.executiveRemarks || "We are looking for services related to digital transformation.",
+      firstName: inquiry?.firstName || "",
+      lastName:  inquiry?.lastName || "",
+      email:     inquiry?.email || "",
+      phone:     inquiry?.phone || "",
+      message:   inquiry?.executiveRemarks || "",
     },
   };
 
@@ -135,17 +134,23 @@ export default function InquiryDetail() {
 
 
   // API-backed handlers
+  const refreshActivity = async () => {
+    try {
+      const actRes = await getInquiryActivities(inquiryId);
+      if (actRes.data) setActivity(Array.isArray(actRes.data) ? actRes.data : []);
+    } catch { /* silent */ }
+  };
+
   const markClosed = async () => {
     if (status === "Closed") return;
     try {
       setLoading(true);
       await closeInquiry(inquiryId);
       setStatus("Closed");
-      // Optionally refetch activity
-      const actRes = await getInquiryActivities(inquiryId);
-      if (actRes.status === 'SUCCESS' && actRes.data) setActivity(actRes.data);
+      showToast("Inquiry closed");
+      refreshActivity();
     } catch (err) {
-      setError(err.message || 'Failed to close inquiry');
+      showToast(err.message || 'Failed to close inquiry');
     } finally {
       setLoading(false);
     }
@@ -162,46 +167,63 @@ export default function InquiryDetail() {
         callOutcome,
         executiveRemarks: remarks,
       });
-      if (updateRes.status === 'SUCCESS' && updateRes.data) {
+      if (updateRes.data) {
         setInquiry((prev) => ({ ...prev, ...updateRes.data }));
-        setCategory(updateRes.data.category || updateRes.data.areaOfInterest || '');
-        setSubCategory(updateRes.data.subCategory || '');
-        setBusinessVertical(updateRes.data.businessVertical || categoryToVerticalMap[updateRes.data.category || updateRes.data.areaOfInterest] || '');
-        setCallOutcome(updateRes.data.callOutcome || '');
-        setRemarks(updateRes.data.executiveRemarks || '');
-        setSavedMessage("Changes saved successfully.");
+        setCategory(updateRes.data.category || updateRes.data.areaOfInterest || category);
+        setSubCategory(updateRes.data.subCategory || subCategory);
+        setBusinessVertical(updateRes.data.businessVertical || categoryToVerticalMap[updateRes.data.category] || businessVertical);
+        setCallOutcome(updateRes.data.callOutcome || callOutcome);
+        setRemarks(updateRes.data.executiveRemarks || remarks);
       }
-      // Optionally refetch activity
-      const actRes = await getInquiryActivities(inquiryId);
-      if (actRes.status === 'SUCCESS' && actRes.data) setActivity(actRes.data);
+      setSavedMessage("Changes saved successfully.");
+      showToast("Changes saved");
+      refreshActivity();
     } catch (err) {
-      setError(err.message || 'Failed to update inquiry');
+      showToast(err.message || 'Failed to update inquiry');
     } finally {
       setLoading(false);
     }
   };
 
-  const convertToLead = async () => {
+  const convertToLead = () => {
     if (status === "Converted to Lead") return;
+    setOrgName('');
+    setOrgIndustry('');
+    setShowConvertModal(true);
+  };
+
+  const handleConvertConfirm = async () => {
+    if (!orgName.trim() || !orgIndustry) {
+      showToast('Organization name and industry are required');
+      return;
+    }
     try {
-      setLoading(true);
-      const leadRes = await createLeadFromInquiry({
-        inquiryId: Number(inquiry?.id || inquiryId),
-        organizationId: Number(inquiry?.organizationId || inquiry?.orgId || 1),
-        jobTitle: inquiry?.jobTitle || "Manager",
-        department: inquiry?.department || "Sales",
-        decisionAuthority: Boolean(inquiry?.decisionAuthority),
-        budgetAuthority: Boolean(inquiry?.budgetAuthority),
-      }, 1);
-      if (leadRes.status !== "SUCCESS") throw new Error(leadRes.message || "Failed to convert inquiry");
+      setConverting(true);
+      const orgRes = await createOrganization({ organizationName: orgName.trim(), industry: orgIndustry });
+      const orgId = orgRes.data?.id || orgRes.data?.organizationId;
+      if (!orgId) throw new Error('Organization creation failed — no ID returned');
+      await convertInquiry(inquiryId);
+      await createLeadFromInquiry({ inquiryId: Number(inquiryId), organizationId: orgId });
       setStatus("Converted to Lead");
-      // Optionally refetch activity
-      const actRes = await getInquiryActivities(inquiryId);
-      if (actRes.status === 'SUCCESS' && actRes.data) setActivity(actRes.data);
+      setShowConvertModal(false);
+      showToast('Lead created successfully');
+      refreshActivity();
     } catch (err) {
-      setError(err.message || 'Failed to convert inquiry');
+      showToast(err.message || 'Failed to convert inquiry');
     } finally {
-      setLoading(false);
+      setConverting(false);
+    }
+  };
+
+  const handleAnalyze = async () => {
+    try {
+      setAnalyzing(true);
+      const res = await analyzeInquiry(inquiryId);
+      showToast(res.data?.analysis ? "Analysis complete" : "Analysis done");
+    } catch (err) {
+      showToast(err.message || 'Analysis failed');
+    } finally {
+      setAnalyzing(false);
     }
   };
 
@@ -305,27 +327,36 @@ export default function InquiryDetail() {
               <div className="flex gap-2 flex-wrap">
                 <button
                   onClick={convertToLead}
-                  disabled={isConverted}
+                  disabled={isConverted || isClosed}
                   className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors
-                    ${isConverted
+                    ${isConverted || isClosed
                       ? "bg-gray-300 text-gray-500 cursor-not-allowed"
                       : "bg-emerald-600 hover:bg-emerald-700 text-white"
-                    }`
-                  }
+                    }`}
                 >
                   ✦ Convert To Lead
                 </button>
                 <button
                   onClick={markClosed}
-                  disabled={isClosed}
+                  disabled={isClosed || isConverted}
                   className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors
-                    ${isClosed
+                    ${isClosed || isConverted
                       ? "bg-gray-300 text-gray-500 cursor-not-allowed"
                       : "bg-red-500 hover:bg-red-600 text-white"
-                    }`
-                  }
+                    }`}
                 >
                   ✕ Mark Closed
+                </button>
+                <button
+                  onClick={handleAnalyze}
+                  disabled={analyzing || isClosed}
+                  className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors
+                    ${analyzing || isClosed
+                      ? "bg-gray-300 text-gray-500 cursor-not-allowed"
+                      : "bg-blue-500 hover:bg-blue-600 text-white"
+                    }`}
+                >
+                  {analyzing ? "Analyzing…" : "⚡ Analyze"}
                 </button>
               </div>
             </div>
@@ -517,6 +548,66 @@ export default function InquiryDetail() {
             </div>
           </div>
       </div>
+
+      {/* Convert to Lead Modal */}
+      {showConvertModal && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-sm mx-4">
+            <h3 className="text-sm font-semibold text-gray-800 mb-1">Convert to Lead</h3>
+            <p className="text-xs text-gray-500 mb-4">Provide organization details to create the lead.</p>
+
+            <label className="text-[10px] uppercase tracking-wide text-gray-400 mb-1 block">Organization Name *</label>
+            <input
+              type="text"
+              value={orgName}
+              onChange={(e) => setOrgName(e.target.value)}
+              placeholder="e.g. Acme Corp"
+              className="w-full border border-gray-200 px-3 py-2 rounded-lg text-xs text-gray-700 mb-3 focus:outline-none focus:ring-1 focus:ring-[#755949]/40"
+            />
+
+            <label className="text-[10px] uppercase tracking-wide text-gray-400 mb-1 block">Industry *</label>
+            <select
+              value={orgIndustry}
+              onChange={(e) => setOrgIndustry(e.target.value)}
+              className="w-full border border-gray-200 px-3 py-2 rounded-lg text-xs text-gray-700 mb-5 focus:outline-none focus:ring-1 focus:ring-[#755949]/40"
+            >
+              <option value="">Select Industry</option>
+              <option>Education</option>
+              <option>Technology</option>
+              <option>Healthcare</option>
+              <option>Finance</option>
+              <option>Manufacturing</option>
+              <option>Retail</option>
+              <option>Services</option>
+              <option>Consulting</option>
+              <option>Other</option>
+            </select>
+
+            <div className="flex gap-2 justify-end">
+              <button
+                onClick={() => setShowConvertModal(false)}
+                disabled={converting}
+                className="px-4 py-2 rounded-lg text-xs font-medium border border-gray-200 text-gray-600 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConvertConfirm}
+                disabled={converting}
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-60"
+              >
+                {converting ? 'Converting…' : 'Confirm & Convert'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-sm px-4 py-2 rounded-lg shadow-lg z-50">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

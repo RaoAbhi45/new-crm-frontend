@@ -7,15 +7,7 @@ import {
   getDashboardLeadsByStatus,
   assignBDEToLead,
 } from '../../bde/services/leadApi';
-
-const TEAM = ["Rahul Sharma", "Priya Singh", "Amit Verma"];
-
-// Maps BDE display name → numeric team member ID used by lead API
-const BDE_ID_MAP = {
-  "Rahul Sharma": 1,
-  "Priya Singh":  3,
-  "Amit Verma":   4,
-};
+import { getBdeUsers, normalizeUser } from '../../services/userApi';
 
 const STAGES = [
   "Lead Created", "Pending Approval", "Lead Qualified",
@@ -118,6 +110,11 @@ export default function AllLeads() {
   const [tab, setTab] = useState("All Leads");
   const [selected, setSelected] = useState([]);
   const [assignUser, setAssignUser] = useState("");
+  const [bdeTeam, setBdeTeam] = useState([]); // [{ id, name, avatar }]
+
+  useEffect(() => {
+    getBdeUsers().then(list => setBdeTeam(list.map(normalizeUser))).catch(() => {});
+  }, []);
   const [pendingFilters, setPendingFilters] = useState({ stage: "", status: "", category: "", sub: "", ownedBy: "", dateFrom: "", dateTo: "" });
   const [appliedFilters, setAppliedFilters] = useState({ stage: "", status: "", category: "", sub: "", ownedBy: "", dateFrom: "", dateTo: "" });
   const [page, setPage] = useState(1);
@@ -235,7 +232,8 @@ export default function AllLeads() {
 
   const assignSelected = async () => {
     if (!assignUser || selected.length === 0) return;
-    const bdeId = BDE_ID_MAP[assignUser];
+    const bde = bdeTeam.find(u => u.name === assignUser);
+    const bdeId = bde?.id;
     if (!bdeId) return;
     try {
       await Promise.all(selected.map(id => assignBDEToLead(id, bdeId, 2)));
@@ -369,7 +367,7 @@ export default function AllLeads() {
               className="border border-amber-300 rounded-lg px-3 py-1.5 text-xs bg-white text-[#2F2723] focus:outline-none font-medium"
             >
               <option value="">Assign to...</option>
-              {TEAM.map(u => <option key={u}>{u}</option>)}
+              {bdeTeam.map(u => <option key={u.id} value={u.name}>{u.name}</option>)}
             </select>
             <button 
               onClick={e => { e.stopPropagation(); assignSelected(); }}

@@ -1,27 +1,10 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import Sidebar from '../components/ui/layout/Sidebar';
 import TopBar from '../components/ui/layout/TopBar';
-import { getDashboardInquiries, getInquiryById } from '../services/inquiryApi';
-import { formatDate, initialsForName, normalizeStatus, splitCustomerName, toArray, uniqueByContact } from '../services/apiNormalize';
+import { getDashboardInquiries, assignInquiry } from '../services/inquiryApi';
+import { formatDate, initialsForName, normalizeStatus, splitCustomerName } from '../services/apiNormalize';
 
-const initialInquiries = [
-  { id: "INQ-2024-1847", initials: "AK", avatarBg: "bg-blue-100", avatarColor: "text-blue-700", name: "Amit Kumar", phone: "+91 98765 43210", email: "amit.k@example.com", source: "Website", area: "Partnership Program", status: "New", ownedBy: null, created: "Dec 18, 2024", lastActivity: "2 hours ago" },
-  { id: "INQ-2024-1846", initials: "PM", avatarBg: "bg-pink-100", avatarColor: "text-pink-800", name: "Priya Mehta", phone: "+91 98123 45678", email: "priya.m@techcorp.in", source: "WhatsApp", area: "Training", status: "New", ownedBy: null, created: "Dec 18, 2024", lastActivity: "3 hours ago" },
-  { id: "INQ-2024-1845", initials: "RS", avatarBg: "bg-sky-100", avatarColor: "text-sky-700", name: "Rajesh Singh", phone: "+91 99887 76655", email: "rajesh.s@innovate.com", source: "LinkedIn", area: "Services", status: "Open", ownedBy: { name: "Rajesh Kumar", initials: "RK", avatarBg: "bg-blue-100", avatarColor: "text-blue-700" }, created: "Dec 17, 2024", lastActivity: "1 day ago" },
-  { id: "INQ-2024-1844", initials: "SR", avatarBg: "bg-pink-100", avatarColor: "text-pink-800", name: "Sneha Reddy", phone: "+91 97654 32109", email: "sneha.r@startup.io", source: "Referral", area: "Consulting", status: "Open", ownedBy: { name: "Priya Sharma", initials: "PS", avatarBg: "bg-pink-100", avatarColor: "text-pink-800" }, created: "Dec 17, 2024", lastActivity: "1 day ago" },
-  { id: "INQ-2024-1843", initials: "VK", avatarBg: "bg-sky-100", avatarColor: "text-sky-700", name: "Vikram Kapoor", phone: "+91 96543 21098", email: "vikram.k@enterprise.com", source: "Offline Event", area: "Consulting", status: "New", ownedBy: null, created: "Dec 16, 2024", lastActivity: "2 days ago" },
-  { id: "INQ-2024-1842", initials: "AG", avatarBg: "bg-green-100", avatarColor: "text-green-700", name: "Ananya Gupta", phone: "+91 95432 10987", email: "ananya.g@solutions.net", source: "Manual Entry", area: "Services", status: "Open", ownedBy: { name: "Amit Patel", initials: "AP", avatarBg: "bg-blue-100", avatarColor: "text-blue-700" }, created: "Dec 16, 2024", lastActivity: "2 days ago" },
-  { id: "INQ-2024-1841", initials: "MS", avatarBg: "bg-yellow-100", avatarColor: "text-yellow-700", name: "Manish Sharma", phone: "+91 94321 09876", email: "m.sharma@bizcon.co", source: "Website", area: "Training", status: "Open", ownedBy: { name: "Rajesh Kumar", initials: "RK", avatarBg: "bg-blue-100", avatarColor: "text-blue-700" }, created: "Dec 15, 2024", lastActivity: "3 days ago" },
-  { id: "INQ-2024-1840", initials: "NK", avatarBg: "bg-purple-100", avatarColor: "text-purple-700", name: "Neha Kapoor", phone: "+91 93210 98765", email: "neha.k@creative.io", source: "Referral", area: "Partnership Program", status: "Closed", ownedBy: { name: "Neha Singh", initials: "NS", avatarBg: "bg-purple-100", avatarColor: "text-purple-700" }, created: "Dec 14, 2024", lastActivity: "4 days ago" },
-];
-
-const EXECUTIVES = [
-  { name: "Rajesh Kumar", initials: "RK", avatarBg: "bg-blue-100", avatarColor: "text-blue-700" },
-  { name: "Priya Sharma", initials: "PS", avatarBg: "bg-pink-100", avatarColor: "text-pink-800" },
-  { name: "Amit Patel", initials: "AP", avatarBg: "bg-blue-100", avatarColor: "text-blue-700" },
-  { name: "Neha Singh", initials: "NS", avatarBg: "bg-purple-100", avatarColor: "text-purple-700" },
-];
 
 const sourceStyles = {
   Website: "bg-blue-50 text-blue-700",
@@ -55,7 +38,7 @@ function StatusPill({ label, count, dotColor, pillBg, pillBorder, pillText, acti
 
 export default function InquiryQueue() {
   const navigate = useNavigate();
-  const [inquiries, setInquiries] = useState(initialInquiries);
+  const [inquiries, setInquiries] = useState([]);
   const [sortConfig, setSortConfig] = useState({ key: null, asc: true });
   const [showFilters, setShowFilters] = useState(true);
   const [activeStatusFilter, setActiveStatusFilter] = useState(null);
@@ -73,73 +56,69 @@ export default function InquiryQueue() {
   const [activeMenu, setActiveMenu] = useState('inquiry');
   const [searchValue, setSearchValue] = useState('');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [toast, setToast] = useState('');
+  const toastTimer = useRef(null);
 
-  // Fetch inquiries from API on mount
-  useEffect(() => {
-    const fetchInquiries = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        const response = await getDashboardInquiries(1, 100); // Fetch first 100
-        if (response.status === 'SUCCESS' && response.data) {
-          const inquiriesList = toArray(response.data, ['inquiries']);
-          // Transform API response to match component structure
-          const enrichedInquiries = await Promise.all(inquiriesList.map(async (inquiry) => {
-            if (inquiry.phone && inquiry.source) return inquiry;
-            try {
-              const detailResponse = await getInquiryById(inquiry.id);
-              return detailResponse.status === 'SUCCESS' && detailResponse.data
-                ? { ...inquiry, ...detailResponse.data }
-                : inquiry;
-            } catch {
-              return inquiry;
-            }
-          }));
+  const showToast = (msg) => {
+    setToast(msg);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), 3000);
+  };
 
-          const uniqueInquiries = uniqueByContact(enrichedInquiries);
-          const transformedData = uniqueInquiries.map((inquiry) => {
-            const { fullName } = splitCustomerName(inquiry);
-            return {
-              id: inquiry.id || `INQ-${inquiry._id}`,
-              reqNo: inquiry.inquiryNo || inquiry.reqNo || inquiry.id || `INQ-${inquiry._id}`,
-              initials: initialsForName(fullName),
-              avatarBg: `bg-${['blue', 'pink', 'sky', 'green', 'yellow', 'purple'][Math.floor(Math.random() * 6)]}-100`,
-              avatarColor: `text-${['blue', 'pink', 'sky', 'green', 'yellow', 'purple'][Math.floor(Math.random() * 6)]}-700`,
-              name: fullName || 'Unknown Customer',
-              phone: inquiry.phone || '-',
-              email: inquiry.email || '',
-              source: inquiry.source || 'Manual Entry',
-              area: inquiry.areaOfInterest || 'Unknown',
-              status: normalizeStatus(inquiry.status, 'Open'),
-              ownedBy: inquiry.ownedBy ? {
-                name: inquiry.ownedBy.name || inquiry.ownedBy.customerName || 'Assigned',
-                initials: inquiry.ownedBy.initials || initialsForName(inquiry.ownedBy.name),
-                avatarBg: inquiry.ownedBy.avatarBg || 'bg-blue-100',
-                avatarColor: inquiry.ownedBy.avatarColor || 'text-blue-700',
-              } : null,
-              created: formatDate(inquiry.createdAt),
-              lastActivity: formatDate(inquiry.updatedAt || inquiry.createdAt),
-            };
-          });
-          setInquiries(transformedData);
-        } else {
-          setInquiries([]);
-        }
-      } catch (err) {
-        console.error('Failed to fetch inquiries:', err);
-        setError(err.message || 'Failed to load inquiries');
-      } finally {
-        setLoading(false);
-      }
+  const normalizeRow = (inq) => {
+    const { fullName } = splitCustomerName(inq);
+    const colors = ['blue', 'pink', 'sky', 'green', 'yellow', 'purple'];
+    const c = colors[(inq.id || 0) % colors.length];
+    return {
+      id: inq.id,
+      reqNo: inq.inquiryNo || inq.id,
+      initials: initialsForName(fullName),
+      avatarBg: `bg-${c}-100`,
+      avatarColor: `text-${c}-700`,
+      name: fullName || 'Unknown',
+      phone: inq.phone || '-',
+      email: inq.email || '',
+      source: inq.source || 'Manual Entry',
+      area: inq.areaOfInterest || '-',
+      status: normalizeStatus(inq.status, 'Open'),
+      ownedBy: inq.assignedTo ? {
+        name: inq.assignedTo,
+        initials: initialsForName(inq.assignedTo),
+        avatarBg: 'bg-blue-100',
+        avatarColor: 'text-blue-700',
+      } : null,
+      created: formatDate(inq.createdAt),
+      lastActivity: formatDate(inq.assignedAt || inq.createdAt),
     };
+  };
 
-    fetchInquiries();
-  }, []);
+  const loadInquiries = async () => {
+    try {
+      setLoading(true);
+      const res = await getDashboardInquiries();
+      const list = Array.isArray(res.data) ? res.data : [];
+      setInquiries(list.map(normalizeRow));
+    } catch (err) {
+      showToast(err.message || 'Failed to load inquiries');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { loadInquiries(); }, []);
+
+  const handleAssign = async (inquiryId) => {
+    try {
+      await assignInquiry(inquiryId);
+      showToast('Inquiry assigned to you');
+      loadInquiries();
+    } catch (err) {
+      showToast(err.message || 'Assign failed');
+    }
+  };
 
   const handleSearchChange = (e) => {
     setSearchValue(e.target.value);
-    // Add any search filtering logic here
   };
 
   const parseDate = (str) => {
@@ -323,24 +302,9 @@ export default function InquiryQueue() {
           </div>
         )}
 
-        {/* Error State */}
-        {error && !loading && (
-          <div className="flex-1 flex items-center justify-center">
-            <div className="text-center bg-red-50 border border-red-200 rounded-lg p-6 max-w-md">
-              <p className="text-red-700 font-medium mb-2">Failed to load inquiries</p>
-              <p className="text-red-600 text-sm mb-4">{error}</p>
-              <button
-                onClick={() => window.location.reload()}
-                className="px-4 py-2 bg-red-600 text-white rounded text-sm hover:bg-red-700"
-              >
-                Retry
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Content */}
-        {!loading && !error && (<>
+        {!loading && (<>
 
         {/* Header */}
         <div className="px-4 py-4 sm:px-6 lg:px-8 flex flex-wrap items-start justify-between gap-3 mb-4">
@@ -431,7 +395,7 @@ export default function InquiryQueue() {
                   { label: "Status", key: "status", options: ["All Status", "New", "Open", "Closed"] },
                   { label: "Source", key: "source", options: ["All Sources", "Website", "WhatsApp", "LinkedIn", "Referral", "Offline Event", "Manual Entry"] },
                   { label: "Area of Interest", key: "area", options: ["All Areas", "Training", "Partnership Program", "Services", "Consulting"] },
-                  { label: "Owned By", key: "ownedBy", options: ["All Executives", ...EXECUTIVES.map((e) => e.name)] },
+                  { label: "Owned By", key: "ownedBy", options: ["All Executives", ...[...new Set(inquiries.filter(i => i.ownedBy?.name).map(i => i.ownedBy.name))]] },
                 ].map(({ label, key, options }) => (
                   <div key={key}>
                     <label className="block text-xs text-gray-500 mb-1">{label}</label>
@@ -612,10 +576,12 @@ export default function InquiryQueue() {
                                 <span className="text-gray-700 whitespace-nowrap">{item.ownedBy.name}</span>
                               </div>
                             ) : (
-                              <span className="inline-flex items-center gap-1 text-red-600 font-semibold">
-                                <span className="w-1.5 h-1.5 rounded-full bg-red-600 shrink-0" />
-                                Unassigned
-                              </span>
+                              <button
+                                onClick={(e) => { e.stopPropagation(); handleAssign(item.id); }}
+                                className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md bg-blue-50 text-blue-600 hover:bg-blue-100 font-medium border border-blue-200 transition"
+                              >
+                                + Assign to me
+                              </button>
                             )}
                           </td>
 
@@ -633,6 +599,12 @@ export default function InquiryQueue() {
         </>)}
       </div>
 
+      {/* Toast */}
+      {toast && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-sm px-4 py-2 rounded-lg shadow-lg z-50">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

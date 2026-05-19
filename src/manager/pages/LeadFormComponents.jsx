@@ -6,6 +6,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { searchOrganizations } from "../../bde/services/organizationApi";
+import { getBdeUsers, normalizeUser } from "../../services/userApi";
 import {
   ChevronDown, Search, X, CheckCircle, Building2,
   Shield, PenLine, MapPin, Loader2, CheckSquare, Users,
@@ -35,14 +36,8 @@ export const BUSINESS_VERTICAL_MAP = {
   Consulting:            { code: "CEC", label: "Business Vertical – CEC", color: "#712b13", bg: "#fae7e0", text: "#4a1b0c", border: "#f0997b" },
 };
 
-export const MOCK_BDE = [
-  { id: 1, name: "Rahul Sharma",  code: "BDE001", region: "North India",   avatar: "RS" },
-  { id: 2, name: "Priya Mehta",   code: "BDE002", region: "West India",    avatar: "PM" },
-  { id: 3, name: "Amit Verma",    code: "BDE003", region: "South India",   avatar: "AV" },
-  { id: 4, name: "Sneha Kapoor",  code: "BDE004", region: "East India",    avatar: "SK" },
-  { id: 5, name: "Vijay Nair",    code: "BDE005", region: "Central India", avatar: "VN" },
-  { id: 6, name: "Deepika Rao",   code: "BDE006", region: "North-East",    avatar: "DR" },
-];
+// MOCK_BDE is kept as an empty default; callers should fetch from getBdeUsers() in userApi.js
+export const MOCK_BDE = [];
 
 export const MOCK_ORGS = [
   { id: 1, name: "Tata Consultancy Services", type: "Public Ltd.",  industry: "IT Services",  city: "Mumbai",    gst: "27AAACT2727Q1ZW", cin: "L22210MH1995PLC084781" },
@@ -219,11 +214,17 @@ export function BusinessVerticalBadge({ bv }) {
 // ─── AssignBDEModal ───────────────────────────────────────────────────────────
 export function AssignBDEModal({ onClose, onSelect, selected }) {
   const [search, setSearch] = useState("");
+  const [bdeList, setBdeList] = useState([]);
 
-  const filtered = MOCK_BDE.filter(b =>
+  useEffect(() => {
+    getBdeUsers()
+      .then(list => setBdeList(list.map(u => ({ ...normalizeUser(u), region: u.region || u.location || "" }))))
+      .catch(() => setBdeList([]));
+  }, []);
+
+  const filtered = bdeList.filter(b =>
     b.name.toLowerCase().includes(search.toLowerCase()) ||
-    b.region.toLowerCase().includes(search.toLowerCase()) ||
-    b.code.toLowerCase().includes(search.toLowerCase())
+    (b.region || "").toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -274,16 +275,18 @@ export function AssignBDEModal({ onClose, onSelect, selected }) {
                 }`}
               >
                 <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white text-xs font-bold shrink-0 bg-[#5F473B]">
-                  {bde.avatar}
+                  {bde.avatar || bde.name?.split(/\s+/).map(w=>w[0]).join('').slice(0,2)}
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-black text-sm truncate">{bde.name}</p>
                   <div className="flex items-center gap-2 mt-0.5">
-                    <span className="text-[10px] font-mono font-medium text-amber-800">{bde.code}</span>
-                    <span className="text-[#C4A99E]">·</span>
-                    <span className="text-[10px] text-[#7C5C4E] flex items-center gap-0.5">
-                      <MapPin size={9} />{bde.region}
-                    </span>
+                    <span className="text-[10px] font-mono font-medium text-amber-800">{bde.email}</span>
+                    {bde.region && <>
+                      <span className="text-[#C4A99E]">·</span>
+                      <span className="text-[10px] text-[#7C5C4E] flex items-center gap-0.5">
+                        <MapPin size={9} />{bde.region}
+                      </span>
+                    </>}
                   </div>
                 </div>
                 {isActive && (

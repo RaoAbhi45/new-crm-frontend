@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { getLeadDetails, submitApprovalDecision } from "../../bde/services/leadApi";
+import { getBdeUsers } from "../../services/userApi";
 import { getTimeline, addNote as apiAddNote } from "../../bde/services/communicationApi";
 import {
   Check, X, ChevronLeft, Upload, Paperclip, User, Building2,
@@ -62,15 +63,7 @@ function mapLead(raw) {
   };
 }
 
-/* ─── BDE LIST ───────────────────────────────────────────────────────────── */
-const BDE_LIST = [
-  { id: 1, name: "Priya Sharma",  role: "Senior BDE", avatar: "PS", region: "North India", leads: 12 },
-  { id: 2, name: "Rohan Kapoor",  role: "BDE",        avatar: "RK", region: "West India",  leads: 7  },
-  { id: 3, name: "Ananya Singh",  role: "Lead BDE",   avatar: "AS", region: "South India", leads: 15 },
-  { id: 4, name: "David Miller",  role: "BDE",        avatar: "DM", region: "Global",      leads: 14 },
-  { id: 5, name: "Emma Watson",   role: "Senior BDE", avatar: "EW", region: "East India",  leads: 9  },
-  { id: 6, name: "James Wilson",  role: "BDE",        avatar: "JW", region: "Central",     leads: 11 },
-];
+const BDE_COLORS = ["bg-blue-600","bg-violet-600","bg-teal-600","bg-rose-600","bg-amber-500","bg-emerald-600","bg-indigo-500","bg-pink-500"];
 
 const avatarColors = {
   AM: "bg-blue-600",   PS: "bg-violet-600", RK: "bg-teal-600",
@@ -150,10 +143,23 @@ function ApprovePopup({ onConfirm, onCancel, lead = {} }) {
   const [note, setNote] = useState("");
   const [search, setSearch] = useState("");
   const [selectedBDE, setSelectedBDE] = useState(null);
+  const [bdeList, setBdeList] = useState([]);
 
-  const filtered = BDE_LIST.filter(b =>
-    b.name.toLowerCase().includes(search.toLowerCase()) ||
-    b.region.toLowerCase().includes(search.toLowerCase())
+  useEffect(() => {
+    getBdeUsers().then(users => setBdeList(
+      users.map((u, i) => ({
+        id:     u.id,
+        name:   u.name || '',
+        role:   u.designation || u.role || 'BDE',
+        avatar: (u.name || '').trim().split(/\s+/).map(w => w[0]).join('').toUpperCase().slice(0, 2) || '??',
+        color:  BDE_COLORS[i % BDE_COLORS.length],
+        leads:  0,
+      }))
+    )).catch(() => {});
+  }, []);
+
+  const filtered = bdeList.filter(b =>
+    b.name.toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -196,10 +202,10 @@ function ApprovePopup({ onConfirm, onCancel, lead = {} }) {
               {filtered.map((bde, i) => (
                 <button key={bde.id} onClick={() => setSelectedBDE(selectedBDE?.id === bde.id ? null : bde)}
                   className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-colors ${i < filtered.length - 1 ? "border-b border-slate-100" : ""} ${selectedBDE?.id === bde.id ? "bg-emerald-50" : "bg-white hover:bg-slate-50"}`}>
-                  <div className={`w-9 h-9 rounded-full ${avatarColors[bde.avatar] || "bg-slate-400"} flex items-center justify-center text-white font-bold text-xs flex-shrink-0`}>{bde.avatar}</div>
+                  <div className={`w-9 h-9 rounded-full ${bde.color || "bg-slate-400"} flex items-center justify-center text-white font-bold text-xs flex-shrink-0`}>{bde.avatar}</div>
                   <div className="flex-1 min-w-0">
                     <p className="font-semibold text-sm text-slate-800">{bde.name}</p>
-                    <p className="text-xs text-black mt-0.5">{bde.role} · {bde.region} · {bde.leads} leads</p>
+                    <p className="text-xs text-black mt-0.5">{bde.role}{bde.leads ? ` · ${bde.leads} leads` : ''}</p>
                   </div>
                   {selectedBDE?.id === bde.id && <CheckCircle size={16} className="text-emerald-600 flex-shrink-0" />}
                 </button>

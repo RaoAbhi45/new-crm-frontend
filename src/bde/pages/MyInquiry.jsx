@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Sidebar from '../components/ui/layout/Sidebar';
-import { Filter } from 'lucide-react'; // ✅ react-icons/md ki jagah
+import { Filter } from 'lucide-react';
 import TopBar from '../components/ui/layout/TopBar';
 import { useNavigate } from 'react-router-dom';
-import { getInquiryById, getMyInquiries } from '../services/inquiryApi';
-import { normalizeStatus, splitCustomerName, toArray, uniqueByContact } from '../services/apiNormalize';
+import { getMyInquiries } from '../services/inquiryApi';
+import { normalizeStatus, splitCustomerName } from '../services/apiNormalize';
 
 const MyInquiry = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -16,59 +16,43 @@ const MyInquiry = () => {
   const [searchValue, setSearchValue] = useState('');
   const [inquiries, setInquiries] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [toast, setToast] = useState('');
+  const toastTimer = useRef(null);
   const navigate = useNavigate();
 
-  // Fetch user's inquiries from API
+  const showToast = (msg) => {
+    setToast(msg);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), 3000);
+  };
+
   useEffect(() => {
-    const fetchInquiries = async () => {
+    const load = async () => {
       try {
         setLoading(true);
-        setError(null);
-        const response = await getMyInquiries();
-        if (response.status === 'SUCCESS' && response.data) {
-          const inquiriesList = toArray(response.data, ['inquiries']);
-          // Transform API response to match component structure
-          const enrichedInquiries = await Promise.all(inquiriesList.map(async (inquiry) => {
-            if (inquiry.phone && inquiry.source) return inquiry;
-            try {
-              const detailResponse = await getInquiryById(inquiry.id);
-              return detailResponse.status === 'SUCCESS' && detailResponse.data
-                ? { ...inquiry, ...detailResponse.data }
-                : inquiry;
-            } catch {
-              return inquiry;
-            }
-          }));
-
-          const uniqueInquiries = uniqueByContact(enrichedInquiries);
-          const transformedData = uniqueInquiries.map((inquiry) => {
-            const { fullName } = splitCustomerName(inquiry);
-            return {
-              id: inquiry.id || inquiry._id,
-              reqNo: inquiry.inquiryNo || inquiry.reqNo || inquiry.id || `INQ-${inquiry._id}`,
-              name: fullName || 'Unknown Customer',
-              email: inquiry.email || '',
-              phone: inquiry.phone || '-',
-              source: inquiry.source || 'Manual Entry',
-              area: inquiry.areaOfInterest || 'Unknown',
-              message: inquiry.executiveRemarks || inquiry.remarks || 'No remarks',
-              status: normalizeStatus(inquiry.status, 'Open'),
-            };
-          });
-          setInquiries(transformedData);
-        } else {
-          setInquiries([]);
-        }
+        const res = await getMyInquiries();
+        const list = Array.isArray(res.data) ? res.data : [];
+        setInquiries(list.map((inq) => {
+          const { fullName } = splitCustomerName(inq);
+          return {
+            id: inq.id,
+            reqNo: inq.inquiryNo || inq.id,
+            name: fullName || 'Unknown',
+            email: inq.email || '',
+            phone: inq.phone || '-',
+            source: inq.source || 'Manual Entry',
+            area: inq.areaOfInterest || '-',
+            message: inq.executiveRemarks || '-',
+            status: normalizeStatus(inq.status, 'Open'),
+          };
+        }));
       } catch (err) {
-        console.error('Failed to fetch inquiries:', err);
-        setError(err.message || 'Failed to load inquiries');
+        showToast(err.message || 'Failed to load inquiries');
       } finally {
         setLoading(false);
       }
     };
-
-    fetchInquiries();
+    load();
   }, []);
 
   const handleSearchChange = (e) => {
@@ -136,24 +120,8 @@ const MyInquiry = () => {
           </div>
         )}
 
-        {/* Error State */}
-        {error && !loading && (
-          <div className="flex-1 flex items-center justify-center">
-            <div className="text-center bg-red-50 border border-red-200 rounded-lg p-6 max-w-md">
-              <p className="text-red-700 font-medium mb-2">Failed to load inquiries</p>
-              <p className="text-red-600 text-sm mb-4">{error}</p>
-              <button
-                onClick={() => window.location.reload()}
-                className="px-4 py-2 bg-red-600 text-white rounded text-sm hover:bg-red-700"
-              >
-                Retry
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Content */}
-        {!loading && !error && (
+        {!loading && (
         <div className="px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pt-6 pb-0 w-full overflow-y-auto flex-1">
           <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
 
@@ -254,6 +222,12 @@ const MyInquiry = () => {
         </div>
         )}
       </div>
+
+      {toast && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-sm px-4 py-2 rounded-lg shadow-lg z-50">
+          {toast}
+        </div>
+      )}
     </div>
   );
 };

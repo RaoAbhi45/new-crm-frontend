@@ -1,13 +1,10 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { createLeadFromInquiry } from "../../bde/services/leadApi";
+import { getBdeUsers } from "../../services/userApi";
 
-const EXECUTIVES = [
-  { name: "Rajesh Kumar",  initials: "RK", bg: "#DBEAFE", color: "#1E3A8A", role: "Senior Sales Executive", email: "rajesh.k@company.com",  phone: "+91 98100 11001" },
-  { name: "Priya Sharma",  initials: "PS", bg: "#FCE7F3", color: "#831843", role: "Sales Executive",        email: "priya.s@company.com",  phone: "+91 98100 22002" },
-  { name: "Amit Patel",    initials: "AP", bg: "#DBEAFE", color: "#1E3A8A", role: "Sales Executive",        email: "amit.p@company.com",   phone: "+91 98100 33003" },
-  { name: "Neha Singh",    initials: "NS", bg: "#EDE9FE", color: "#4C1D95", role: "Junior Sales Executive", email: "neha.s@company.com",   phone: "+91 98100 44004" },
-];
+const EXEC_BG  = ["#DBEAFE","#FCE7F3","#EDE9FE","#D1FAE5","#FEF3C7","#DCFCE7","#FFE4E6"];
+const EXEC_CLR = ["#1E3A8A","#831843","#4C1D95","#065F46","#92400E","#14532D","#9F1239"];
 
 const CATEGORY_MAP = {
   "Training":            ["Walk-In / Direct", "College", "University", "Institution", "Organization"],
@@ -56,6 +53,23 @@ function Modal({ show, onClose, children }) {
 
 function ReassignModal({ show, currentOwner, onClose, onConfirm }) {
   const [selected, setSelected] = useState(null);
+  const [executives, setExecutives] = useState([]);
+
+  useEffect(() => {
+    if (!show) return;
+    getBdeUsers().then(users => setExecutives(
+      users.map((u, i) => ({
+        name:     u.name || '',
+        initials: (u.name || '').trim().split(/\s+/).map(w => w[0]).join('').toUpperCase().slice(0, 2) || '??',
+        bg:       EXEC_BG[i % EXEC_BG.length],
+        color:    EXEC_CLR[i % EXEC_CLR.length],
+        role:     u.designation || u.role || 'Sales Executive',
+        email:    u.email || '',
+        phone:    '',
+      }))
+    )).catch(() => {});
+  }, [show]);
+
   return (
     <Modal show={show} onClose={onClose}>
       <div className="rounded-2xl overflow-hidden shadow-2xl" style={{ background: "#FDFAF8", border: "1px solid #E8DDD8" }}>
@@ -72,7 +86,7 @@ function ReassignModal({ show, currentOwner, onClose, onConfirm }) {
         <div className="px-6 pt-5 pb-2">
           <p className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: "#A8887A" }}>Choose New Owner</p>
           <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-            {EXECUTIVES.map(exec => {
+            {executives.map(exec => {
               const isCur = currentOwner?.name === exec.name;
               const isSel = selected?.name === exec.name;
               return (

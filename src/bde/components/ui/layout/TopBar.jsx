@@ -24,7 +24,7 @@ const TopBar = ({
   children,
 }) => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const initials = user?.name
     ? user.name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)
     : 'BDE';
@@ -53,16 +53,11 @@ const TopBar = ({
     getUnreadCount().then(setUnreadCount).catch(() => {});
   }, [showNotification]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setProfileOpen(false);
-
-    if (onLogout) {
-      onLogout();
-    } else {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      navigate('/');
-    }
+    if (onLogout) { onLogout(); return; }
+    await logout();
+    navigate('/');
   };
 
   const searchBox = (

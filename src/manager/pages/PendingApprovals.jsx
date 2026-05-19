@@ -1,9 +1,11 @@
-import { useRef, useEffect, useState, useCallback, useMemo } from "react";
+import { useRef, useEffect, useState, useCallback, useMemo, useContext } from "react";
 import {
   ChevronLeft, ChevronRight, AlertCircle, Clock, List,
   ChevronDown, CheckCircle, XCircle, X, Search
 } from "lucide-react";
 import { getPendingApprovals, submitApprovalDecision, convertLeadToOpportunity } from "../../bde/services/leadApi";
+import { AuthContext } from "../../context/AuthContext";
+import { getBdeUsers } from "../../services/userApi";
 
 // ─── Line Chart ───────────────────────────────────────────────────────────────
 
@@ -253,13 +255,7 @@ function ApprovalBarChart() {
 
 const CATEGORIES = ["All Categories", "Training", "Partnership Program", "Services", "Consulting"];
 
-const EXECUTIVES = [
-  { avatar: "DM", color: "bg-blue-500",    name: "David Miller",  leadsOwned: 14 },
-  { avatar: "EW", color: "bg-amber-500",   name: "Emma Watson",   leadsOwned: 9  },
-  { avatar: "JW", color: "bg-teal-500",    name: "James Wilson",  leadsOwned: 11 },
-  { avatar: "SR", color: "bg-pink-500",    name: "Sophia Reed",   leadsOwned: 7  },
-  { avatar: "KP", color: "bg-indigo-500",  name: "Kevin Park",    leadsOwned: 5  },
-];
+const EXEC_COLORS = ["bg-blue-500","bg-amber-500","bg-teal-500","bg-pink-500","bg-indigo-500","bg-green-500","bg-rose-500","bg-purple-500"];
 
 const urgencyLineData   = [2, 3, 5, 8, 7, 6, 4, 3, 2, 4, 6, 8, 7, 5, 4];
 const urgencyLineLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -285,10 +281,23 @@ function QuickApprovePopup({ lead, onConfirm, onCancel }) {
   const [note, setNote]         = useState("");
   const [search, setSearch]     = useState("");
   const [selected, setSelected] = useState(null);
+  const [executives, setExecutives] = useState([]);
+
+  useEffect(() => {
+    getBdeUsers().then(users => setExecutives(
+      users.map((u, i) => ({
+        id:         u.id,
+        name:       u.name || u.email || 'User',
+        avatar:     (u.name || '').trim().split(/\s+/).map(w => w[0]).join('').toUpperCase().slice(0, 2) || '??',
+        color:      EXEC_COLORS[i % EXEC_COLORS.length],
+        leadsOwned: 0,
+      }))
+    )).catch(() => {});
+  }, []);
 
   const filtered = useMemo(
-    () => EXECUTIVES.filter((e) => e.name.toLowerCase().includes(search.toLowerCase())),
-    [search]
+    () => executives.filter((e) => e.name.toLowerCase().includes(search.toLowerCase())),
+    [executives, search]
   );
 
   return (
@@ -645,6 +654,8 @@ const normalizeApiLead = (l) => {
 };
 
 export default function PendingApprovals() {
+  const { user } = useContext(AuthContext);
+  const managerId = user?.id ?? 2;
 
   const [activeTab, setActiveTab]           = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("All Categories");
@@ -659,14 +670,14 @@ export default function PendingApprovals() {
 
   const refreshPendingApprovals = useCallback(() => {
     setLoading(true);
-    return getPendingApprovals(2)
+    return getPendingApprovals(managerId)
       .then((res) => {
         const data = (res && res.status === "SUCCESS" && Array.isArray(res.data)) ? res.data : [];
         setLeads(data.map(normalizeApiLead));
       })
       .catch(() => setLeads([]))
       .finally(() => setLoading(false));
-  }, []);
+  }, [managerId]);
 
   useEffect(() => {
     refreshPendingApprovals();
@@ -706,9 +717,9 @@ export default function PendingApprovals() {
   const handleQuickApprove = useCallback(async (lead, note, assignedTo) => {
     setApproveLead(null);
     try {
-      await submitApprovalDecision(lead.id, "APPROVED", note || "", 2);
+      await submitApprovalDecision(lead.id, "APPROVED", note || "", managerId);
       // Convert qualified lead to opportunity so it appears in Opportunities
-      convertLeadToOpportunity(lead.id, 2).catch(() => {});
+      convertLeadToOpportunity(lead.id, managerId).catch(() => {});
       setLeadStatuses((prev) => ({ ...prev, [lead.id]: "approved" }));
       setLeads((prev) => prev.filter((l) => l.id !== lead.id));
       const assignMsg = assignedTo ? ` - Assigned to ${assignedTo.name}` : "";
@@ -717,11 +728,11 @@ export default function PendingApprovals() {
       await refreshPendingApprovals();
       showToast(err.message || "Approval failed. Please try again.", "error");
     }
-  }, [refreshPendingApprovals, showToast]);
+  }, [refreshPendingApprovals, showToast, managerId]);
 
   const handleReject = useCallback(async (lead, reason) => {
     try {
-      await submitApprovalDecision(lead.id, "REJECTED", reason || "", 2);
+      await submitApprovalDecision(lead.id, "REJECTED", reason || "", managerId);
       setLeadStatuses((prev) => ({ ...prev, [lead.id]: "rejected" }));
       setLeads((prev) => prev.filter((l) => l.id !== lead.id));
       showToast(`"${lead.prospect}" rejected.`, "error");
@@ -729,7 +740,7 @@ export default function PendingApprovals() {
       await refreshPendingApprovals();
       showToast(err.message || "Rejection failed. Please try again.", "error");
     }
-  }, [refreshPendingApprovals, showToast]);
+  }, [refreshPendingApprovals, showToast, managerId]);
 
   const pendingCount = useMemo(() => leads.filter((l) => !leadStatuses[l.id]).length, [leads, leadStatuses]);
   const urgentCount  = useMemo(() => leads.filter((l) => l.urgency === "urgent"  && !leadStatuses[l.id]).length, [leads, leadStatuses]);

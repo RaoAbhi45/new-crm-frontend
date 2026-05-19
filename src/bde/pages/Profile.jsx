@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
+import { changePasswordApi } from '../../services/authApi';
 import Sidebar from '../components/ui/layout/Sidebar';
 import TopBar from '../components/ui/layout/TopBar';
 import { useAuth } from '../../hooks/UseAuth';
@@ -234,71 +235,23 @@ const Profile = () => {
 
   const [passwordErrors, setPasswordErrors] = useState({});
 
-  const [activity, setActivity] = useState([
-    {
-      dotColor: 'bg-[#bfdbfe]',
-      title: 'Logged call on',
-      subtitle: 'L_004 (Vikram Shah)',
-      date: 'Today, 4:30 PM',
-    },
-    {
-      dotColor: 'bg-[#bbf7d0]',
-      title: 'Created lead',
-      subtitle: 'L_001 (Sneha Patel)',
-      date: 'Today, 9:15 AM',
-    },
-    {
-      dotColor: 'bg-[#fed7aa]',
-      title: 'Submitted',
-      subtitle: 'L_023 for approval',
-      date: 'Yesterday, 3:00 PM',
-    },
-    {
-      dotColor: 'bg-[#e9d5ff]',
-      title: 'Uploaded attachment on',
-      subtitle: 'L_012',
-      date: 'Yesterday, 11:00 AM',
-    },
-    {
-      dotColor: 'bg-[#d1fae5]',
-      title: 'Marked',
-      subtitle: 'L_018 as',
-      extra: 'won',
-      date: '08 Oct 2024',
-    },
-  ]);
+  const [activity, setActivity] = useState([]);
+
+  const emptyPerf = {
+    totalTCV: '₹ 0',
+    totalLeads: 0,
+    inquiriesHandled: 0,
+    won: 0,
+    lost: 0,
+    dropped: 0,
+    pendingApproval: 0,
+    overdueFollowups: 0,
+  };
 
   const performanceMap = {
-    'This Week': {
-      totalTCV: '₹ 2,25,000',
-      totalLeads: 5,
-      inquiriesHandled: 2,
-      won: 1,
-      lost: 0,
-      dropped: 0,
-      pendingApproval: 1,
-      overdueFollowups: 1,
-    },
-    'This Month': {
-      totalTCV: '₹ 11,75,000',
-      totalLeads: 18,
-      inquiriesHandled: 5,
-      won: 2,
-      lost: 1,
-      dropped: 0,
-      pendingApproval: 2,
-      overdueFollowups: 1,
-    },
-    'This Quarter': {
-      totalTCV: '₹ 34,50,000',
-      totalLeads: 46,
-      inquiriesHandled: 14,
-      won: 7,
-      lost: 3,
-      dropped: 1,
-      pendingApproval: 4,
-      overdueFollowups: 2,
-    },
+    'This Week':    emptyPerf,
+    'This Month':   emptyPerf,
+    'This Quarter': emptyPerf,
   };
 
   const performance = useMemo(
@@ -423,44 +376,26 @@ const Profile = () => {
     showToast(`${field === 'timezone' ? 'Timezone' : 'Language'} updated`);
   };
 
-  const handlePasswordSubmit = () => {
+  const handlePasswordSubmit = async () => {
     const newErrors = {};
-
-    if (!passwordForm.currentPassword.trim()) {
-      newErrors.currentPassword = 'Current password is required';
-    }
-
-    if (!passwordForm.newPassword.trim()) {
-      newErrors.newPassword = 'New password is required';
-    } else if (passwordForm.newPassword.length < 6) {
-      newErrors.newPassword = 'Minimum 6 characters required';
-    }
-
-    if (!passwordForm.confirmPassword.trim()) {
-      newErrors.confirmPassword = 'Please confirm password';
-    } else if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-      newErrors.confirmPassword = 'Passwords do not match';
-    }
+    if (!passwordForm.currentPassword.trim()) newErrors.currentPassword = 'Current password is required';
+    if (!passwordForm.newPassword.trim()) newErrors.newPassword = 'New password is required';
+    else if (passwordForm.newPassword.length < 6) newErrors.newPassword = 'Minimum 6 characters required';
+    if (!passwordForm.confirmPassword.trim()) newErrors.confirmPassword = 'Please confirm password';
+    else if (passwordForm.newPassword !== passwordForm.confirmPassword) newErrors.confirmPassword = 'Passwords do not match';
 
     setPasswordErrors(newErrors);
-
     if (Object.keys(newErrors).length > 0) return;
 
-    setPasswordModalOpen(false);
-    setPasswordForm({
-      currentPassword: '',
-      newPassword: '',
-      confirmPassword: '',
-    });
-
-    pushActivity({
-      dotColor: 'bg-[#fed7aa]',
-      title: 'Changed password',
-      subtitle: 'Account security updated',
-      date: 'Just now',
-    });
-
-    showToast('Password changed successfully');
+    try {
+      await changePasswordApi(passwordForm.currentPassword, passwordForm.newPassword);
+      setPasswordModalOpen(false);
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      pushActivity({ dotColor: 'bg-[#fed7aa]', title: 'Changed password', subtitle: 'Account security updated', date: 'Just now' });
+      showToast('Password changed successfully');
+    } catch (err) {
+      setPasswordErrors({ currentPassword: err.message || 'Failed to change password' });
+    }
   };
 
   return (

@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { assignInquiryToTeamMember, closeInquiry, getDashboardInquiries, getInquiryById } from "../../bde/services/inquiryApi";
+import { assignInquiry as assignInquiryToTeamMember, closeInquiry, getDashboardInquiries, getInquiryById } from "../../bde/services/inquiryApi";
 import { formatDate, initialsForName, normalizeStatus, splitCustomerName, toArray, uniqueByContact } from "../../bde/services/apiNormalize";
 
 const sourceStyles = {

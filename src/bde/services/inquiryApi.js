@@ -1,195 +1,76 @@
 /**
  * Inquiry Service API
- * Base URL: http://localhost:8081/api/v1
+ * Vite proxy: /api/inq/* → http://localhost:8081/api/v1/*
  */
 
-const INQUIRY_API_BASE_URL = "/api/inquiries";
+const SVC = '/api/inq';
 
-const handleResponse = async (response) => {
-  const json = await response.json().catch(() => ({}));
-  if (!response.ok || json.status === "ERROR") {
-    const err = new Error(json.message || json.error || `API Error: ${response.status}`);
-    err.responseData = json.data;
-    err.status = response.status;
+const getUserId = () => {
+  try {
+    return JSON.parse(localStorage.getItem('user') || '{}').id || null;
+  } catch {
+    return null;
+  }
+};
+
+const http = async (method, path, { body, teamMemberId } = {}) => {
+  const headers = { 'Content-Type': 'application/json' };
+  const id = teamMemberId ?? getUserId();
+  if (id) headers['X-Team-Member-Id'] = id;
+
+  const res = await fetch(`${SVC}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  const json = await res.json().catch(() => ({}));
+
+  if (!res.ok || json.status === 'ERROR') {
+    const err = new Error(json.message || `HTTP ${res.status}`);
+    err.status = res.status;
+    err.data = json.data;
     throw err;
   }
   return json;
 };
 
-const getTeamMemberId = () => {
-  const stored = localStorage.getItem("user");
-  if (stored) {
-    try {
-      const user = JSON.parse(stored);
-      return user.id || 1;
-    } catch {
-      return 1;
-    }
-  }
-  return 1;
-};
+// POST /inquiries
+export const createInquiry = (payload) =>
+  http('POST', '/inquiries', { body: payload });
 
-// ============ INQUIRY OPERATIONS ============
+// GET /inquiries/:id
+export const getInquiryById = (id) =>
+  http('GET', `/inquiries/${id}`);
 
-// 1. POST /inquiries
-// Create a new inquiry
-export const createInquiry = async (payload) => {
-  const response = await fetch(`${INQUIRY_API_BASE_URL}/inquiries`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return handleResponse(response);
-  // Returns: { status, message, data: { id, customerName, email, ... } }
-};
+// PUT /inquiries/:id  (requires auth)
+export const updateInquiry = (id, payload) =>
+  http('PUT', `/inquiries/${id}`, { body: payload });
 
-// 2. GET /inquiries/{id}
-// Get inquiry details by ID
-export const getInquiryById = async (inquiryId) => {
-  const response = await fetch(
-    `${INQUIRY_API_BASE_URL}/inquiries/${inquiryId}`,
-    {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-    }
-  );
-  return handleResponse(response);
-  // Returns: { status, message, data: { id, customerName, email, ... } }
-};
+// POST /inquiries/:id/convert  (requires auth)
+export const convertInquiry = (id) =>
+  http('POST', `/inquiries/${id}/convert`);
 
-// 3. PUT /inquiries/{id}
-// Update inquiry details (category, subCategory, businessVertical, callOutcome, remarks)
-export const updateInquiry = async (inquiryId, payload) => {
-  const teamMemberId = getTeamMemberId();
-  const response = await fetch(
-    `${INQUIRY_API_BASE_URL}/inquiries/${inquiryId}`,
-    {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Team-Member-Id": teamMemberId,
-      },
-      body: JSON.stringify(payload),
-    }
-  );
-  return handleResponse(response);
-  // Returns: { status, message, data: { id, ... updated fields } }
-};
+// POST /inquiries/:id/close  (requires auth)
+export const closeInquiry = (id) =>
+  http('POST', `/inquiries/${id}/close`);
 
-// 4. POST /inquiries/{id}/convert
-// Convert inquiry into a lead
-export const convertInquiryToLead = async (inquiryId) => {
-  const teamMemberId = getTeamMemberId();
-  const response = await fetch(
-    `${INQUIRY_API_BASE_URL}/inquiries/${inquiryId}/convert`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Team-Member-Id": teamMemberId,
-      },
-    }
-  );
-  return handleResponse(response);
-  // Returns: { status, message, data: { leadId, ... } }
-};
+// GET /inquiries/:id/activities
+export const getInquiryActivities = (id) =>
+  http('GET', `/inquiries/${id}/activities`);
 
-// 5. POST /inquiries/{id}/close
-// Close an inquiry
-export const closeInquiry = async (inquiryId) => {
-  const teamMemberId = getTeamMemberId();
-  const response = await fetch(
-    `${INQUIRY_API_BASE_URL}/inquiries/${inquiryId}/close`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Team-Member-Id": teamMemberId,
-      },
-    }
-  );
-  return handleResponse(response);
-  // Returns: { status, message, data: { id, status: "CLOSED", ... } }
-};
+// POST /inquiries/:id/analyze
+export const analyzeInquiry = (id) =>
+  http('POST', `/inquiries/${id}/analyze`);
 
-// 6. GET /inquiries/{id}/activities
-// Get inquiry activity history
-export const getInquiryActivities = async (inquiryId) => {
-  const response = await fetch(
-    `${INQUIRY_API_BASE_URL}/inquiries/${inquiryId}/activities`,
-    {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-    }
-  );
-  return handleResponse(response);
-  // Returns: { status, message, data: [ { id, type, description, timestamp, ... }, ... ] }
-};
+// GET /dashboard/inquiries
+export const getDashboardInquiries = () =>
+  http('GET', '/dashboard/inquiries');
 
-// 7. POST /inquiries/{id}/analyze
-// Run AI analysis on inquiry
-export const analyzeInquiry = async (inquiryId) => {
-  const response = await fetch(
-    `${INQUIRY_API_BASE_URL}/inquiries/${inquiryId}/analyze`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-    }
-  );
-  return handleResponse(response);
-  // Returns: { status, message, data: { analysis: "AI analysis text..." } }
-};
+// POST /dashboard/inquiries/:id/assign  (requires auth)
+export const assignInquiry = (id, teamMemberId) =>
+  http('POST', `/dashboard/inquiries/${id}/assign`, { teamMemberId });
 
-// ============ DASHBOARD OPERATIONS ============
-
-// 8. GET /dashboard/inquiries
-// Get all inquiries for dashboard (paginated)
-export const getDashboardInquiries = async (page = 1, limit = 50) => {
-  const response = await fetch(
-    `${INQUIRY_API_BASE_URL}/dashboard/inquiries?page=${page}&limit=${limit}`,
-    {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-    }
-  );
-  return handleResponse(response);
-  // Returns: { status, message, data: [...] } or paginated { inquiries: [...], totalCount, ... }
-};
-
-// 9. POST /dashboard/inquiries/{id}/assign
-// Assign inquiry to logged-in team member
-export const assignInquiryToTeamMember = async (inquiryId, teamMemberId) => {
-  const currentTeamMemberId = teamMemberId || getTeamMemberId();
-  const response = await fetch(
-    `${INQUIRY_API_BASE_URL}/dashboard/inquiries/${inquiryId}/assign`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Team-Member-Id": currentTeamMemberId,
-      },
-    }
-  );
-  return handleResponse(response);
-  // Returns: { status, message, data: { id, assignedTo, ... } }
-};
-
-// ============ PERSONAL DASHBOARD ============
-
-// 10. GET /my-inquiries
-// Get inquiries assigned to current team member
-export const getMyInquiries = async (teamMemberId) => {
-  const id = teamMemberId || getTeamMemberId();
-  const response = await fetch(
-    `${INQUIRY_API_BASE_URL}/my-inquiries`,
-    {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Team-Member-Id": id,
-      },
-    }
-  );
-  return handleResponse(response);
-  // Returns: { status, message, data: [ { id, customerName, ... }, ... ] }
-};
+// GET /my-inquiries  (requires auth)
+export const getMyInquiries = () =>
+  http('GET', '/my-inquiries');

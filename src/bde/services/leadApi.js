@@ -48,13 +48,13 @@ const getTeamMemberId = (teamMemberId) => {
   }
 };
 
-const BDE_MANAGER_MAP = {
-  1: 2,
-  3: 5,
-  4: 6,
+// Manager ID is resolved dynamically from user context; fallback to 1 if unknown
+const getManagerForBDE = () => {
+  try {
+    const u = JSON.parse(localStorage.getItem("user") || "{}");
+    return u.managerId || 1;
+  } catch { return 1; }
 };
-
-const getManagerForBDE = (bdeId) => BDE_MANAGER_MAP[bdeId] || 2;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // LEAD APIs
@@ -158,7 +158,7 @@ export const submitLeadForQualification = async (leadId, teamMemberId = 1) => {
         "Content-Type": "application/json",
         "X-Team-Member-Id": getTeamMemberId(teamMemberId).toString(),
       },
-      body: JSON.stringify({ managerId: getManagerForBDE(teamMemberId) }),
+      body: JSON.stringify({ managerId: getManagerForBDE() }),
     });
     return handleResponse(fallbackResponse);
   } catch (error) {

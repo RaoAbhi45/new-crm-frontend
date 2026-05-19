@@ -11,6 +11,7 @@ const STAGES = ["All Stages", "Won", "Lead Qualified", "Commit", "Lost"];
 
 const toNumber = (v) => { const n = Number(String(v || 0).replace(/[^\d.-]/g, "")); return isNaN(n) ? 0 : n; };
 
+
 const stageLabel = (s) => ({
   WON: "Won",
   STAGE_1: "Lead Qualified",

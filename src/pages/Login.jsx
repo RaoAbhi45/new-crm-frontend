@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../hooks/UseAuth";
 
 const Login = () => {
@@ -9,20 +9,6 @@ const Login = () => {
   const [formData, setFormData] = useState({ email: "", password: "", rememberMe: false });
   const [validationErrors, setValidationErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
-  const [showDemoCredentials, setShowDemoCredentials] = useState(false);
-
-  const demoCredentials = {
-    bde: [
-      { email: "bde@craftedge.com", password: "bde123" },
-      { email: "bde1@craftedge.com", password: "bde@123" },
-      { email: "bde2@craftedge.com", password: "password123" },
-    ],
-    manager: [
-      { email: "manager@craftedge.com", password: "manager123" },
-      { email: "manager1@craftedge.com", password: "manager@123" },
-      { email: "manager2@craftedge.com", password: "password123" },
-    ],
-  };
 
   const validate = () => {
     const e = {};
@@ -43,26 +29,12 @@ const Login = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validate()) return;
-    
     const result = await login(formData.email, formData.password);
-    
     if (result.success) {
-      // Get user from localStorage to check role
-      const storedUser = JSON.parse(localStorage.getItem("user"));
-      
-      if (storedUser.role === "manager") {
-        navigate("/manager");
-      } else if (storedUser.role === "bde") {
-        navigate("/bde");
-      } else {
-        navigate("/dashboard");
-      }
+      if (result.role === "admin")   navigate("/admin/dashboard");
+      else if (result.role === "manager") navigate("/manager");
+      else navigate("/bde");
     }
-  };
-
-  const fillDemoCredentials = (email, password) => {
-    setFormData({ email, password, rememberMe: false });
-    setValidationErrors({});
   };
 
   return (
@@ -109,7 +81,7 @@ const Login = () => {
                   name="email"
                   value={formData.email}
                   onChange={handleChange}
-                  placeholder="you@craftedge.com"
+                  placeholder="you@craftedge.local"
                   className={`w-full pl-10 pr-4 py-3 rounded-lg border text-sm outline-none transition focus:ring-2 ${
                     validationErrors.email
                       ? "border-red-400 bg-red-50 focus:ring-red-200"
@@ -164,12 +136,12 @@ const Login = () => {
                 />
                 Remember me
               </label>
-              <a href="#" className="text-blue-500 font-medium hover:text-blue-700 transition">
+              <Link to="/forgot-password" className="text-blue-500 font-medium hover:text-blue-700 transition">
                 Forgot Password?
-              </a>
+              </Link>
             </div>
 
-            {/* Server Error from useAuth */}
+            {/* Error */}
             {error && (
               <div className="bg-red-50 border-l-4 border-red-400 px-4 py-3 rounded text-sm text-red-500">
                 {error}
@@ -184,64 +156,33 @@ const Login = () => {
                 loading ? "bg-blue-400 cursor-not-allowed" : "bg-blue-500 hover:bg-blue-600"
               }`}
             >
-              {loading ? "Signing in..." : "Sign In"}
+              {loading ? "Signing in…" : "Sign In"}
             </button>
           </form>
 
-          {/* Demo Credentials Toggle */}
-          <button
-            type="button"
-            onClick={() => setShowDemoCredentials(!showDemoCredentials)}
-            className="w-full mt-4 px-4 py-2 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 transition"
-          >
-            {showDemoCredentials ? "Hide Demo Credentials" : "Show Demo Credentials"}
-          </button>
-
-          {/* Demo Credentials Section */}
-          {showDemoCredentials && (
-            <div className="mt-4 p-4 bg-blue-50 rounded-lg border border-blue-200">
-              <div className="space-y-4">
-                {/* BDE Credentials */}
-                <div>
-                  <h3 className="text-sm font-semibold text-gray-800 mb-2">🟦 BDE Credentials</h3>
-                  <div className="space-y-2">
-                    {demoCredentials.bde.map((cred, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => fillDemoCredentials(cred.email, cred.password)}
-                        className="w-full text-left p-2 bg-white rounded border border-blue-200 hover:border-blue-400 hover:bg-blue-50 transition text-xs"
-                      >
-                        <div className="font-medium text-gray-800">{cred.email}</div>
-                        <div className="text-gray-600">Pass: {cred.password}</div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Manager Credentials */}
-                <div>
-                  <h3 className="text-sm font-semibold text-gray-800 mb-2">🟩 Manager Credentials</h3>
-                  <div className="space-y-2">
-                    {demoCredentials.manager.map((cred, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => fillDemoCredentials(cred.email, cred.password)}
-                        className="w-full text-left p-2 bg-white rounded border border-green-200 hover:border-green-400 hover:bg-green-50 transition text-xs"
-                      >
-                        <div className="font-medium text-gray-800">{cred.email}</div>
-                        <div className="text-gray-600">Pass: {cred.password}</div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
+          {/* Demo credentials */}
+          <div className="mt-6 p-4 rounded-xl bg-amber-50 border border-amber-200">
+            <p className="text-xs font-semibold text-amber-700 mb-3 tracking-wide uppercase">Test Credentials</p>
+            <div className="space-y-2">
+              {[
+                { label: "Manager", email: "rahul.manager@craftedge.local", password: "Manager@123" },
+                { label: "BDE",     email: "amit.bde@craftedge.local",     password: "Bde@123" },
+              ].map(({ label, email, password }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => setFormData(prev => ({ ...prev, email, password }))}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-white border border-amber-200 hover:border-amber-400 hover:bg-amber-50 transition text-left group"
+                >
+                  <span className="text-xs font-semibold text-amber-800 w-14">{label}</span>
+                  <span className="text-xs text-gray-500 font-mono flex-1">{email}</span>
+                  <span className="text-xs text-gray-400 group-hover:text-amber-600 transition ml-2">Use →</span>
+                </button>
+              ))}
             </div>
-          )}
+          </div>
 
-          {/* Footer */}
-          <div className="mt-8 pt-6 border-t border-gray-100 text-center text-sm text-gray-400">
+          <div className="mt-4 text-center text-sm text-gray-400">
             Having trouble signing in?{" "}
             <a href="#" className="text-blue-500 font-medium hover:text-blue-700 transition">
               Contact your administrator

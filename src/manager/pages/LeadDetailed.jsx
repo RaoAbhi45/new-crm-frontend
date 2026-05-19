@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useContext } from "react";
 import { useLocation, useParams, useNavigate } from "react-router-dom";
 import StageStepper from "./StageStepper";
 import {
@@ -10,6 +10,8 @@ import {
   convertLeadToOpportunity,
 } from "../../bde/services/leadApi";
 import { searchOrganizations } from "../../bde/services/organizationApi";
+import { getBdeUsers } from "../../services/userApi";
+import { AuthContext } from "../../context/AuthContext";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -111,13 +113,6 @@ function cn(...c) { return c.filter(Boolean).join(" "); }
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
-const SALES_TEAM = [
-  { id:"ST-001",name:"Amit Verma",designation:"Senior Sales Manager",phone:"+91 98001 11111",email:"amit.verma@company.com",region:"North India",activeLeads:12},
-  { id:"ST-002",name:"Priya Sharma",designation:"Sales Executive",phone:"+91 98001 22222",email:"priya.sharma@company.com",region:"West India",activeLeads:8},
-  { id:"ST-003",name:"Rohit Nair",designation:"Business Development Manager",phone:"+91 98001 33333",email:"rohit.nair@company.com",region:"South India",activeLeads:15},
-  { id:"ST-004",name:"Sunita Kapoor",designation:"Senior Sales Executive",phone:"+91 98001 44444",email:"sunita.kapoor@company.com",region:"East India",activeLeads:6},
-  { id:"ST-005",name:"Deepak Joshi",designation:"Sales Manager",phone:"+91 98001 55555",email:"deepak.joshi@company.com",region:"Central India",activeLeads:10},
-];
 
 const blankLead = {
   reqNo:"",salesOwner:"UNASSIGNED",firstName:"",lastName:"",email:"",phone:"",
@@ -566,16 +561,30 @@ function ApproveModal({ lead, acts, onClose, onApprove, onReject }) {
 function ReassignModal({ currentOwner, onClose, onConfirm }) {
   const [selected, setSelected] = useState(null);
   const [query, setQuery] = useState("");
+  const [salesTeam, setSalesTeam] = useState([]);
+
+  useEffect(() => {
+    getBdeUsers().then(users => setSalesTeam(
+      users.map(u => ({
+        id:          u.id,
+        name:        u.name || '',
+        designation: u.designation || u.role || 'Sales Executive',
+        email:       u.email || '',
+        phone:       '',
+        region:      '',
+        activeLeads: 0,
+      }))
+    )).catch(() => {});
+  }, []);
 
   const filtered = useMemo(() => {
-    if (!query.trim()) return SALES_TEAM;
+    if (!query.trim()) return salesTeam;
     const q = query.toLowerCase();
-    return SALES_TEAM.filter(m =>
+    return salesTeam.filter(m =>
       m.name.toLowerCase().includes(q) ||
-      m.designation.toLowerCase().includes(q) ||
-      m.region.toLowerCase().includes(q)
+      m.designation.toLowerCase().includes(q)
     );
-  }, [query]);
+  }, [salesTeam, query]);
 
   const sub = () => {
     if (!selected) return alert("Please select a sales person.");
@@ -631,7 +640,7 @@ function ReassignModal({ currentOwner, onClose, onConfirm }) {
                   </div>
                   <div>
                     <p className={cn("text-sm font-semibold", selected?.id === member.id ? "text-[#755949]" : "text-[#2F2723]")}>{member.name}</p>
-                    <p className="text-xs text-[#8A7B73]">{member.designation} · {member.region}</p>
+                    <p className="text-xs text-[#8A7B73]">{member.designation}{member.region ? ` · ${member.region}` : ''}</p>
                   </div>
                 </div>
                 {selected?.id === member.id && (
@@ -641,9 +650,8 @@ function ReassignModal({ currentOwner, onClose, onConfirm }) {
                 )}
               </div>
               <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-[#8A7B73]">
-                <span>{member.email}</span>
-                <span>{member.phone}</span>
-                <span className={cn("font-medium", member.activeLeads > 10 ? "text-amber-600" : "text-emerald-600")}>{member.activeLeads} active leads</span>
+                {member.email && <span>{member.email}</span>}
+                {member.phone && <span>{member.phone}</span>}
               </div>
             </button>
           ))}
@@ -915,11 +923,11 @@ function WAModal({ onClose, onSubmit, phone }) {
   );
 }
 
-function EmailModal({ onClose, onSubmit, toEmail }) {
+function EmailModal({ onClose, onSubmit, toEmail, fromEmail = "" }) {
   const today = new Date().toISOString().split("T")[0];
   const [dir, setDir] = useState("Sent");
   const [date, setDate] = useState(today);
-  const [from, setFrom] = useState("sales@company.com");
+  const [from, setFrom] = useState(fromEmail || "");
   const [to, setTo] = useState(toEmail || "");
   const [subj, setSubj] = useState("");
   const [body, setBody] = useState("");
@@ -1035,6 +1043,7 @@ export default function LeadCrmPage() {
   const location = useLocation();
   const { id }   = useParams();
   const navigate = useNavigate();
+  const { user } = useContext(AuthContext);
 
   const buildInitLead = () => {
     const p = location.state?.leadData;
@@ -1620,9 +1629,9 @@ export default function LeadCrmPage() {
           {/* ── Body ── */}
           <div className="grid gap-6 p-4 md:p-6 xl:grid-cols-[minmax(0,1fr)_300px]">
             <main className="min-w-0">
-              {tab === TABS[0] && <LeadTab />}
-              {tab === TABS[1] && <TimelineTab />}
-              {tab === TABS[2] && <AttachmentsTab />}
+              {tab === TABS[0] && LeadTab()}
+              {tab === TABS[1] && TimelineTab()}
+              {tab === TABS[2] && AttachmentsTab()}
             </main>
 
             {/* ── Sidebar ── */}
@@ -1782,7 +1791,7 @@ export default function LeadCrmPage() {
       {modal === "note"   && <NoteModal   onClose={() => setModal(null)} onSubmit={({ type, message, tone }) => { addAct(type, message, tone); showToast("Note added"); }} />}
       {modal === "call"   && <CallModal   onClose={() => setModal(null)} onSubmit={({ type, message, tone }) => { addAct(type, message, tone); showToast("Call logged"); }} contactName={`${lead.firstName} ${lead.lastName}`.trim()} />}
       {modal === "wa"     && <WAModal     onClose={() => setModal(null)} onSubmit={({ type, message, tone }) => { addAct(type, message, tone); showToast("WhatsApp logged"); }} phone={lead.phone} />}
-      {modal === "email"  && <EmailModal  onClose={() => setModal(null)} onSubmit={({ type, message, tone }) => { addAct(type, message, tone); showToast("Email logged"); }} toEmail={lead.email} />}
+      {modal === "email"  && <EmailModal  onClose={() => setModal(null)} onSubmit={({ type, message, tone }) => { addAct(type, message, tone); showToast("Email logged"); }} toEmail={lead.email} fromEmail={user?.email || ''} />}
       {modal === "attach" && <AttachModal onClose={() => setModal(null)} onSubmit={({ activity, file }) => {
         setAtts(p => [{ id: Date.now(), name: file.name, size: file.size, addedOn: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) }, ...p]);
         addAct(activity.type, activity.message, activity.tone);
